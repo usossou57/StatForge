@@ -631,7 +631,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T17.9 | 17 — Inférence V2 | Tests + validation contre R | tests/test_statistics/ | ✅ |
 | T18.1 | 18 — Régression V2 | GLM : probit, Poisson, binomiale négative, Gamma | app/statistics/regression_glm.py | ✅ |
 | T18.2 | 18 — Régression V2 | Logistique ordinale | app/statistics/regression_glm.py | ✅ |
-| T18.3 | 18 — Régression V2 | Ridge, lasso, elastic net | app/statistics/regression_regularized.py | ✅ |
+| T18.3 | 18 — Régression V2 | Ridge, lasso, elastic net | app/statistics/regression_regularized.py | ✅  |
 | T18.4 | 18 — Régression V2 | Régression robuste, polynomiale, splines | app/statistics/regression_robust.py | ⬜ |
 | T18.5 | 18 — Régression V2 | Diagnostics de régression V2 | app/diagnostics/checks_regression.py | ⬜ |
 | T18.6 | 18 — Régression V2 | Tests + validation contre R | tests/test_statistics/ | ⬜ |
