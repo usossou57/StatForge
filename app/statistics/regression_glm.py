@@ -14,6 +14,7 @@ import statsmodels.formula.api as smf
 from statsmodels.genmod.families import Gamma, Poisson
 from statsmodels.genmod.families.links import Identity, InversePower, Log
 
+from app.diagnostics.checks_regression import run_all_regression_diagnostics
 from app.results.models import AnalysisResult
 from app.statistics.registry import MethodSpec, register_method
 
@@ -86,7 +87,16 @@ def run_probit_regression(
         "pseudo_r2": float(result.prsquared),
         "log_likelihood": float(result.llf),
         "n_obs": int(result.nobs),
+        "tables": {
+            "fitted_curve": [
+                {"fitted_prob": float(f), "observed": int(o)}
+                for f, o in zip(result.predict(), df.loc[result.model.data.orig_exog.index, outcome])
+            ]
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import statsmodels.formula.api as smf
@@ -111,7 +121,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Indépendance des observations",
@@ -181,10 +191,19 @@ def run_poisson_regression(
         "bic": float(result.bic),
         "deviance": float(result.deviance),
         "null_deviance": float(result.null_deviance),
-        "log_likelihood": float(result.llf),  # ← AJOUT
+        "log_likelihood": float(result.llf),
         "n_obs": int(result.nobs),
         "incidence_rate_ratios": incidence_rate_ratios,
+        "tables": {
+            "fitted_curve": [
+                {"fitted_count": float(f), "observed": int(o)}
+                for f, o in zip(result.predict(), df.loc[result.model.data.orig_exog.index, outcome])
+            ]
+        }
     }
+
+    # Diagnostics (T18.5) - inclut check_overdispersion pour Poisson
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import numpy as np
@@ -214,7 +233,7 @@ print(np.exp(model.params))
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Indépendance des observations",
@@ -297,7 +316,16 @@ def run_negative_binomial_regression(
         "alpha": alpha_val,
         "n_obs": int(result.nobs),
         "incidence_rate_ratios": incidence_rate_ratios,
+        "tables": {
+            "fitted_curve": [
+                {"fitted_count": float(f), "observed": int(o)}
+                for f, o in zip(result.predict(), df.loc[result.model.data.orig_exog.index, outcome])
+            ]
+        }
     }
+
+    # Diagnostics (T18.5) - inclut check_overdispersion
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import numpy as np
@@ -328,7 +356,7 @@ print(np.exp(params_no_alpha))
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Indépendance des observations",
@@ -399,9 +427,18 @@ def run_gamma_regression(
         "bic": float(result.bic),
         "deviance": float(result.deviance),
         "scale": float(result.scale),
-        "log_likelihood": float(result.llf),  # ← AJOUT pour cohérence
+        "log_likelihood": float(result.llf),
         "n_obs": int(result.nobs),
+        "tables": {
+            "fitted_curve": [
+                {"fitted": float(f), "observed": float(o)}
+                for f, o in zip(result.predict(), df.loc[result.model.data.orig_exog.index, outcome])
+            ]
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import statsmodels.formula.api as smf
@@ -429,7 +466,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Indépendance des observations",
@@ -563,6 +600,9 @@ def run_ordinal_regression(
         "thresholds": thresholds,
     }
 
+    # Diagnostics (T18.5) - convergence pour OrderedModel
+    diagnostics = run_all_regression_diagnostics(result)
+
     generated_code = f"""import pandas as pd
 from statsmodels.miscmodels.ordinal_model import OrderedModel
 
@@ -593,7 +633,7 @@ print(result.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[
             "Les seuils (cut-points) sont donnés dans la paramétrisation statsmodels "
             "(format 'i/j') et ne sont pas directement comparables aux zeta de "

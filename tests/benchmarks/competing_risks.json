@@ -1,0 +1,19 @@
+{
+  "method_id": "competing_risks",
+  "dataset": "tests/benchmarks/data/survival_demo.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "cmprsk::cuminc",
+  "r_script": "tests/benchmarks/competing_risks.R",
+  "params": {
+    "duration": "cr_time",
+    "event_type": "event_type",
+    "event_of_interest": 1,
+    "cencode": 0
+  },
+  "expected": {
+    "times": [0, 5, 10, 20, 40, 60, 80, 100],
+    "cumulative_incidence": [0, 0.0758654410548942, 0.176651337118181, 0.265360260162771, 0.38548540231451, 0.42100917141494, 0.42100917141494, 0.42100917141494]
+  },
+  "rtol": 0.0001,
+  "tolerance_rationale": "Estimateur d'Aalen-Johansen pour l'incidence cumulative du risque 1 ; cuminc et lifelines gèrent les risques concurrents sur les mêmes temps d'événement. Tolérance rel=1e-4 justifiée par l'optimisation numérique et l'accumulation en virgule flottante (aucune tolérance spécifique T21 pour cmprsk ; alignée sur les autres méthodes itératives)."
+}

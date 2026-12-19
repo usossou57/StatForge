@@ -280,6 +280,17 @@ def _import_method_modules() -> None:
         importlib.import_module(f"app.statistics.{stem}")
 
 
+def _import_survival_modules() -> None:
+    """Charge les modules de survie (Phase 21) sans importer leurs extras.
+
+    Les modules de ``app.survival`` réalisent tous leurs imports optionnels
+    (``lifelines``) à l'intérieur des fonctions, l'import du package est donc
+    sûr et enregistre les MethodSpec/générateurs de code sans déclencher T18.
+    """
+    import app.survival  # noqa: F401
+
+
 # Initialisation automatique au premier import du module
 _register_v1_methods()
 _import_method_modules()
+_import_survival_modules()

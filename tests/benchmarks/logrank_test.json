@@ -1,0 +1,19 @@
+{
+  "method_id": "logrank_test",
+  "dataset": "tests/benchmarks/data/survival_demo.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "survival::survdiff",
+  "r_script": "tests/benchmarks/logrank_test.R",
+  "params": {
+    "duration": "time",
+    "event": "event",
+    "group": "group"
+  },
+  "expected": {
+    "test_statistic": 0.579110574131534,
+    "p_value": 0.446661158783139,
+    "df": 1
+  },
+  "rtol": 1e-06,
+  "tolerance_rationale": "Statistique du score log-rank et variance hypergéométrique calculées de façon exacte (rho=0, sans pondération) : rel=1e-6 (V2 §6.3)."
+}

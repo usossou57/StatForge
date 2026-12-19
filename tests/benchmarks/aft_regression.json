@@ -1,0 +1,49 @@
+{
+  "method_id": "aft_regression",
+  "dataset": "tests/benchmarks/data/survival_demo.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "survival::survreg",
+  "r_script": "tests/benchmarks/aft_regression.R",
+  "params": {
+    "duration": "time",
+    "event": "event",
+    "predictors": ["x1", "x2"],
+    "distributions": ["weibull", "lognormal", "loglogistic"]
+  },
+  "expected": {
+    "distributions": {
+      "weibull": {
+        "coef": {
+          "Intercept": 3.34601525988682,
+          "x1": -0.15781933632822,
+          "x2": 0.369789098549792
+        },
+        "log_scale": -0.0725230004857442,
+        "log_likelihood": -583.088484832699,
+        "aic": 1174.1769696654
+      },
+      "lognormal": {
+        "coef": {
+          "Intercept": 2.86834245161808,
+          "x1": -0.195254628717444,
+          "x2": 0.40592472469173
+        },
+        "log_scale": 0.131243068906471,
+        "log_likelihood": -580.104651681835,
+        "aic": 1168.20930336367
+      },
+      "loglogistic": {
+        "coef": {
+          "Intercept": 2.88904612426298,
+          "x1": -0.185662318170385,
+          "x2": 0.380546675085671
+        },
+        "log_scale": -0.410623736915045,
+        "log_likelihood": -580.935528609688,
+        "aic": 1169.87105721938
+      }
+    }
+  },
+  "rtol": 0.0001,
+  "tolerance_rationale": "Optimisation itérative de la vraisemblance (survreg) : rel=1e-4 (V2 §6.3, AFT). Les coefficients de localisation sont exprimés sur l'échelle log du temps ; log_scale = log(sigma) où sigma est le paramètre d'échelle de survreg."
+}

@@ -624,38 +624,38 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T17.2 | 17 — Inférence V2 | Tests non paramétriques | app/statistics/tests_nonparam.py | ✅ |
 | T17.3 | 17 — Inférence V2 | ANCOVA, MANOVA, post-hoc | app/statistics/tests_anova.py | ✅ |
 | T17.4 | 17 — Inférence V2 | Tailles d'effet et intervalles de confiance | app/statistics/effect_sizes.py | ✅ |
-| T17.5 | 17 — Inférence V2 | Puissance et taille d'échantillon | app/statistics/power.py | ✅ |
+| T17.5 | 17 — Inférence V2 | Puissa nce et taille d'échantillon | app/statistics/power.py | ✅ |
 | T17.6 | 17 — Inférence V2 | Tests multiples et équivalence (TOST) | app/statistics/multiple_testing.py | ✅ |
 | T17.7 | 17 — Inférence V2 | Bootstrap, permutation, puissance par simulation | app/statistics/resampling.py | ✅ |
 | T17.8 | 17 — Inférence V2 | Diagnostics d'inférence | app/diagnostics/checks_inference.py | ✅ |
 | T17.9 | 17 — Inférence V2 | Tests + validation contre R | tests/test_statistics/ | ✅ |
 | T18.1 | 18 — Régression V2 | GLM : probit, Poisson, binomiale négative, Gamma | app/statistics/regression_glm.py | ✅ |
 | T18.2 | 18 — Régression V2 | Logistique ordinale | app/statistics/regression_glm.py | ✅ |
-| T18.3 | 18 — Régression V2 | Ridge, lasso, elastic net | app/statistics/regression_regularized.py | ✅  |
-| T18.4 | 18 — Régression V2 | Régression robuste, polynomiale, splines | app/statistics/regression_robust.py | ⬜ |
-| T18.5 | 18 — Régression V2 | Diagnostics de régression V2 | app/diagnostics/checks_regression.py | ⬜ |
-| T18.6 | 18 — Régression V2 | Tests + validation contre R | tests/test_statistics/ | ⬜ |
-| T19.1 | 19 — Mixtes et longitudinal | Modèles linéaires mixtes | app/statistics/mixed.py | ⬜ |
-| T19.2 | 19 — Mixtes et longitudinal | GLMM via R (glmer) | app/r_bridge/scripts/glmm.R | ⬜ |
-| T19.3 | 19 — Mixtes et longitudinal | GEE | app/statistics/mixed.py | ⬜ |
-| T19.4 | 19 — Mixtes et longitudinal | Diagnostics mixtes (ICC, singularité, convergence) | app/diagnostics/checks_mixed.py | ⬜ |
-| T19.5 | 19 — Mixtes et longitudinal | Tests + validation contre R — **Jalon V2-alpha** | tests/test_statistics/ | ⬜ |
-| T20.1 | 20 — Multivarié | ACP | app/multivariate/pca.py | ⬜ |
-| T20.2 | 20 — Multivarié | Analyse factorielle exploratoire (KMO, Bartlett) | app/multivariate/efa.py | ⬜ |
-| T20.3 | 20 — Multivarié | AFC et ACM | app/multivariate/correspondence.py | ⬜ |
-| T20.4 | 20 — Multivarié | Clustering (hiérarchique, k-means, DBSCAN, mélanges gaussiens) | app/multivariate/clustering.py | ⬜ |
-| T20.5 | 20 — Multivarié | LDA / QDA | app/multivariate/discriminant.py | ⬜ |
-| T20.6 | 20 — Multivarié | MDS, corrélation canonique, PLS, ICA, Procruste | app/multivariate/other.py | ⬜ |
-| T20.7 | 20 — Multivarié | t-SNE / UMAP (visualisation uniquement) | app/multivariate/embedding.py | ⬜ |
-| T20.8 | 20 — Multivarié | CFA / SEM via R (lavaan) | app/r_bridge/scripts/sem.R | ⬜ |
-| T20.9 | 20 — Multivarié | Diagnostics + tests + validation | tests/test_multivariate/ | ⬜ |
-| T21.1 | 21 — Survie et fiabilité | Kaplan-Meier et log-rank | app/survival/km.py | ⬜ |
-| T21.2 | 21 — Survie et fiabilité | Modèle de Cox + diagnostic des risques proportionnels | app/survival/cox.py | ⬜ |
-| T21.3 | 21 — Survie et fiabilité | Modèles paramétriques AFT | app/survival/aft.py | ⬜ |
-| T21.4 | 21 — Survie et fiabilité | Risques concurrents | app/survival/competing.py | ⬜ |
-| T21.5 | 21 — Survie et fiabilité | Fiabilité (Weibull, MTTF, B10) | app/survival/reliability.py | ⬜ |
-| T21.6 | 21 — Survie et fiabilité | Frailty via R | app/r_bridge/scripts/frailty.R | ⬜ |
-| T21.7 | 21 — Survie et fiabilité | Tests + validation contre R | tests/test_survival/ | ⬜ |
+| T18.3 | 18 — Régression V2 | Ridge, lasso, elastic net | app/statistics/regression_regularized.py | ✅ |
+| T18.4 | 18 — Régression V2 | Régression robuste, polynomiale, splines | app/statistics/regression_robust.py | ✅ |
+| T18.5 | 18 — Régression V2 | Diagnostics de régression V2 | app/diagnostics/checks_regression.py | ✅ |
+| T18.6 | 18 — Régression V2 | Tests + validation contre R | tests/test_statistics/ | ✅ |
+| T19.1 | 19 — Mixtes et longitudinal | Modèles linéaires mixtes | app/statistics/mixed.py | ✅ |
+| T19.2 | 19 — Mixtes et longitudinal | GLMM via R (glmer) | app/r_bridge/scripts/glmm.R | ✅ |
+| T19.3 | 19 — Mixtes et longitudinal | GEE | app/statistics/mixed.py | ✅ |
+| T19.4 | 19 — Mixtes et longitudinal | Diagnostics mixtes (ICC, singularité, convergence) | app/diagnostics/checks_mixed.py | ✅ |
+| T19.5 | 19 — Mixtes et longitudinal | Tests + validation contre R — **Jalon V2-alpha** | tests/test_statistics/ | ✅ |
+| T20.1 | 20 — Multivarié | ACP | app/multivariate/pca.py | ✅ |
+| T20.2 | 20 — Multivarié | Analyse factorielle exploratoire (KMO, Bartlett) | app/multivariate/efa.py | ✅ |
+| T20.3 | 20 — Multivarié | AFC et ACM | app/multivariate/correspondence.py | ✅ |
+| T20.4 | 20 — Multivarié | Clustering (hiérarchique, k-means, DBSCAN, mélanges gaussiens) | app/multivariate/clustering.py | ✅ |
+| T20.5 | 20 — Multivarié | LDA / QDA | app/multivariate/discriminant.py | ✅ |
+| T20.6 | 20 — Multivarié | MDS, corrélation canonique, PLS, ICA, Procruste | app/multivariate/other.py | ✅ |
+| T20.7 | 20 — Multivarié | t-SNE / UMAP (visualisation uniquement) | app/multivariate/embedding.py | ✅ |
+| T20.8 | 20 — Multivarié | CFA / SEM via R (lavaan) | app/r_bridge/scripts/sem.R | ✅ |
+| T20.9 | 20 — Multivarié | Diagnostics + tests + validation | tests/test_multivariate/ | ✅ |
+| T21.1 | 21 — Survie et fiabilité | Kaplan-Meier et log-rank | app/survival/km.py | ✅ |
+| T21.2 | 21 — Survie et fiabilité | Modèle de Cox + diagnostic des risques proportionnels | app/survival/cox.py | ✅ |
+| T21.3 | 21 — Survie et fiabilité | Modèles paramétriques AFT | app/survival/aft.py | ✅ |
+| T21.4 | 21 — Survie et fiabilité | Risques concurrents | app/survival/competing.py | ✅ |
+| T21.5 | 21 — Survie et fiabilité | Fiabilité (Weibull, MTTF, B10) | app/survival/reliability.py | ✅ |
+| T21.6 | 21 — Survie et fiabilité | Frailty via R | app/r_bridge/scripts/frailty.R | ✅ |
+| T21.7 | 21 — Survie et fiabilité | Tests + validation contre R | tests/test_survival/ | ✅ |
 | T22.1 | 22 — Séries temporelles, panel | Décomposition et lissage exponentiel | app/timeseries/decomposition.py | ⬜ |
 | T22.2 | 22 — Séries temporelles, panel | Stationnarité, cointégration, causalité de Granger | app/timeseries/stationarity.py | ⬜ |
 | T22.3 | 22 — Séries temporelles, panel | ARIMA / SARIMA / SARIMAX | app/timeseries/arima.py | ⬜ |
@@ -1183,7 +1183,7 @@ git tag v1.1.0 && git tag v1.2.0 && git tag v1.3.0 && git tag v2.0.0 && git push
 - [ ] Phase 18 : GLM, ordinale, régularisée, robuste validés ; diagnostics de régression déclenchés sur cas construits
 - [ ] Phase 19 : mixtes, GLMM, GEE validés contre R — **jalon V2-alpha (v1.1.0)**
 - [ ] Phase 20 : ACP, AFE, AFC/ACM, clustering, LDA/QDA, SEM validés ; avertissements T24 présents
-- [ ] Phase 21 : KM, log-rank, Cox, AFT, risques concurrents, fiabilité validés
+- [x] Phase 21 : KM, log-rank, Cox, AFT, risques concurrents, fiabilité validés
 - [ ] Phase 22 : séries, panel, IV validés ; backtesting sans fuite temporelle
 - [ ] Phase 23 : enquêtes à plan complexe et méta-analyse validées contre R — **jalon V2-beta (v1.2.0)**
 - [ ] Phase 24 : méthodes causales retrouvent l'effet simulé ; hypothèses d'identification affichées

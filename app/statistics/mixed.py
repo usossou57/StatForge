@@ -9,6 +9,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from app.diagnostics.checks_mixed import run_all_mixed_diagnostics
 from app.results.models import AnalysisResult
 from app.statistics.registry import MethodSpec, register_method
 
@@ -84,7 +85,30 @@ def run_glmm(
         "n_obs": int(r_result["n_obs"]),
         "n_groups": int(r_result["n_groups"]),
         "variance_group": float(r_result["variance_group"]) if r_result["variance_group"] else np.nan,
+        "tables": {
+            "fitted_curve": [
+                {"index": i, "fitted_prob": float(r_result["fitted_values"][i]) if "fitted_values" in r_result else None, "observed": int(df[outcome].iloc[i])}
+                for i in range(min(len(df), len(r_result.get("fitted_values", []))))
+            ] if "fitted_values" in r_result else []
+        }
     }
+
+    # Diagnostics (T19.4) - créer un objet résultat minimal pour les diagnostics
+    class RResult:
+        def __init__(self, r_result, df, outcome, fixed, group):
+            self.resid = np.array(r_result.get("residuals", []))
+            self.fittedvalues = np.array(r_result.get("fitted_values", []))
+            self.converged = r_result.get("converged", True)
+            self.mle_retvals = {"converged": r_result.get("converged", True)}
+            self.cov_re = None
+            self.scale = r_result.get("variance_group", np.nan)
+            self.model = type('Model', (), {
+                'exog': np.column_stack([np.ones(len(df)), df[fixed].values]),
+                'data': type('Data', (), {'orig_exog': np.column_stack([np.ones(len(df)), df[fixed].values])})()
+            })()
+    
+    r_result_obj = RResult(r_result, df, outcome, fixed, group)
+    diagnostics = run_all_mixed_diagnostics(r_result_obj, df=df, group_var=group)
 
     warnings = []
     if not r_result.get("converged", True):
@@ -122,7 +146,7 @@ def run_glmm(
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=warnings,
         assumptions_checked=[
             "Distribution de la famille spécifiée appropriée",

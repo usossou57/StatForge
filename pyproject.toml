@@ -24,10 +24,24 @@ dependencies = [
     "streamlit>=1.64.0",
     "pingouin>=0.5.5",
     "scikit-learn>=1.9.1",
+    "factor-analyzer>=0.5.1",
+    "lifelines>=0.28.0",
 ]
 
 [project.scripts]
 statistical-ai = "statistical_ai:main"
+
+[project.optional-dependencies]
+multivariate = [
+    "factor-analyzer>=0.5.1",
+    "prince>=0.24.0",
+]
+embedding = [
+    "umap-learn>=0.6.0",
+]
+survival = [
+    "lifelines>=0.28.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
@@ -48,6 +62,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "r_required: tests requiring R (Rscript) and the relevant R packages",
 ]
 
 [tool.mypy]
@@ -56,3 +71,6 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["scipy.*", "statsmodels.*", "pingouin.*", "firthlogist.*"]
 ignore_missing_imports = true
+
+[tool.uv.sources]
+factor-analyzer = { git = "https://github.com/EducationalTestingService/factor_analyzer" }

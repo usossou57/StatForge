@@ -1,0 +1,44 @@
+{
+  "method_id": "cox_ph",
+  "dataset": "tests/benchmarks/data/survival_demo.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "survival::coxph",
+  "r_script": "tests/benchmarks/cox_ph.R",
+  "params": {
+    "duration": "time",
+    "event": "event",
+    "predictors": ["x1", "x2"],
+    "ties": "efron"
+  },
+  "expected": {
+    "coef": {
+      "x1": 0.170232482037378,
+      "x2": -0.376453546125683
+    },
+    "hr": {
+      "x1": 1.18558044544121,
+      "x2": 0.686290997822043
+    },
+    "se": {
+      "x1": 0.0863095917226107,
+      "x2": 0.0959477854705144
+    },
+    "ci_lower": {
+      "x1": 1.00106936210107,
+      "x2": 0.568639990885602
+    },
+    "ci_upper": {
+      "x1": 1.40409950181922,
+      "x2": 0.828283872469198
+    },
+    "p_value": {
+      "x1": 0.0485699842627977,
+      "x2": 8.72626633800903e-05
+    },
+    "concordance": 0.619766034691408,
+    "log_likelihood": -584.275972900279,
+    "aic": 1172.55194580056
+  },
+  "rtol": 0.0001,
+  "tolerance_rationale": "Vraisemblance partielle maximisée par optimisation itérative ; les deux implémentations utilisent les exemples de risque d'Efron : rel=1e-4 (V2 §6.3, Cox)."
+}

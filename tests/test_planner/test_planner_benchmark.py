@@ -15,6 +15,12 @@ from app.planner.planner import build_analysis_plan
 @pytest.fixture
 def llm_provider() -> LLMProvider:
     """Fournit un LLMProvider réel (Groq) pour les tests de benchmark."""
+    if os.environ.get("RUN_LIVE_LLM_BENCHMARKS") != "1":
+        pytest.skip(
+            "Benchmark LLM live désactivé : définir RUN_LIVE_LLM_BENCHMARKS=1 "
+            "pour l'exécuter (appels réseau réels vers Groq)."
+        )
+
     api_key = os.environ.get("GROQ_API_KEY")
     if not api_key:
         pytest.skip("GROQ_API_KEY non définie, test de benchmark ignoré.")
