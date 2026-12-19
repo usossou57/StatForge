@@ -15,7 +15,20 @@ from app.data.models import DataDictionary, Variable
 MeasureLevel = Literal["nominal", "ordinal", "interval", "ratio"]
 
 # Rôles de variables typiques dans les analyses
-VariableRole = Literal["outcome", "predictor", "weight", "id", "strata", "other"]
+VariableRole = Literal[
+    "outcome",
+    "predictor",
+    "weight",
+    "id",
+    "strata",
+    "duration",
+    "event",
+    "event_type",
+    "entry",
+    "cluster",
+    "group",
+    "other",
+]
 
 
 def set_variable_metadata(
@@ -42,7 +55,8 @@ def set_variable_metadata(
             Variable.semantic_type. Doit être l'un des suivants :
             "nominal", "ordinal", "interval", "ratio".
         role: Rôle de la variable dans les analyses.
-            Ex: "outcome", "predictor", "weight", "id", "strata", "other".
+            Ex: "outcome", "predictor", "weight", "id", "strata", "duration",
+            "event", "event_type", "entry", "cluster", "group", "other".
         weight: Nom de la variable de pondération associée.
 
     Returns:
@@ -62,7 +76,20 @@ def set_variable_metadata(
             f"Valeurs autorisées : {', '.join(sorted(valid_measure_levels))}."
         )
 
-    valid_roles = {"outcome", "predictor", "weight", "id", "strata", "other"}
+    valid_roles = {
+        "outcome",
+        "predictor",
+        "weight",
+        "id",
+        "strata",
+        "duration",
+        "event",
+        "event_type",
+        "entry",
+        "cluster",
+        "group",
+        "other",
+    }
     if role is not None and role not in valid_roles:
         raise ValueError(
             f"Rôle de variable invalide : '{role}'. "

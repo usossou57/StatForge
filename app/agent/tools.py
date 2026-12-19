@@ -17,7 +17,6 @@ import pandas as pd
 
 from app.results.models import AnalysisResult
 
-
 # ──────────────────────────────────────────────────────────────────────
 # Schémas JSON des outils exposés au LLM (tool calling OpenAI-compatible)
 # ──────────────────────────────────────────────────────────────────────
@@ -250,6 +249,195 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    # ── Survie et fiabilité (Phase 21) ───────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_kaplan_meier",
+            "description": (
+                "Estimation de Kaplan-Meier de la fonction de survie, avec médiane "
+                "et intervalle de confiance. Groupe optionnel pour des courbes stratifiées."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event": {
+                        "type": "string",
+                        "description": "Indicatrice d'événement (1 = événement, 0 = censuré)",
+                    },
+                    "group": {
+                        "type": "string",
+                        "description": "Variable de regroupement optionnelle",
+                    },
+                    "confidence_level": {
+                        "type": "number",
+                        "description": "Niveau de confiance (défaut 0.95)",
+                    },
+                },
+                "required": ["duration", "event"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_logrank_test",
+            "description": "Test de log-rank comparant la survie entre exactement deux groupes.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event": {
+                        "type": "string",
+                        "description": "Indicatrice d'événement (1 = événement, 0 = censuré)",
+                    },
+                    "group": {"type": "string", "description": "Variable de groupe (2 modalités)"},
+                },
+                "required": ["duration", "event", "group"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_cox_ph",
+            "description": (
+                "Modèle de Cox à risques proportionnels : hazard ratios, IC et "
+                "diagnostic des risques proportionnels."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event": {
+                        "type": "string",
+                        "description": "Indicatrice d'événement (1 = événement, 0 = censuré)",
+                    },
+                    "predictors": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Variables explicatives",
+                    },
+                    "strata": {"type": "string", "description": "Variable de stratification optionnelle"},
+                    "entry": {"type": "string", "description": "Variable de troncature à gauche optionnelle"},
+                    "penalizer": {"type": "number", "description": "Pénalisation ridge (défaut 0)"},
+                },
+                "required": ["duration", "event", "predictors"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_aft",
+            "description": (
+                "Modèle AFT paramétrique (Weibull, log-normal ou log-logistique) "
+                "avec facteurs d'accélération et AIC."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event": {
+                        "type": "string",
+                        "description": "Indicatrice d'événement (1 = événement, 0 = censuré)",
+                    },
+                    "predictors": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Variables explicatives",
+                    },
+                    "distribution": {
+                        "type": "string",
+                        "enum": ["weibull", "lognormal", "loglogistic"],
+                        "description": "Distribution paramétrique (défaut weibull)",
+                    },
+                    "penalizer": {"type": "number", "description": "Pénalisation ridge (défaut 0)"},
+                },
+                "required": ["duration", "event", "predictors"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_cumulative_incidence",
+            "description": (
+                "Risques concurrents : incidence cumulative par Aalen-Johansen "
+                "pour un type d'événement d'intérêt."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event_type": {
+                        "type": "string",
+                        "description": "Variable de type d'événement (0 = censuré)",
+                    },
+                    "event_of_interest": {
+                        "type": ["integer", "string"],
+                        "description": "Code du type d'événement d'intérêt",
+                    },
+                    "group": {"type": "string", "description": "Variable de regroupement optionnelle"},
+                },
+                "required": ["duration", "event_type", "event_of_interest"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_weibull_reliability",
+            "description": (
+                "Analyse de fiabilité Weibull : paramètres de forme/échelle, "
+                "MTTF, vie B10 et courbe de fiabilité."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event": {
+                        "type": "string",
+                        "description": "Indicatrice d'événement (1 = événement, 0 = censuré)",
+                    },
+                    "confidence_level": {
+                        "type": "number",
+                        "description": "Niveau de confiance (défaut 0.95)",
+                    },
+                },
+                "required": ["duration", "event"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_cox_frailty",
+            "description": (
+                "Modèle de Cox avec effets aléatoires de type frailty via R "
+                "(survival::coxph + frailty)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration": {"type": "string", "description": "Variable de durée"},
+                    "event": {
+                        "type": "string",
+                        "description": "Indicatrice d'événement (1 = événement, 0 = censuré)",
+                    },
+                    "predictors": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Variables explicatives",
+                    },
+                    "cluster": {"type": "string", "description": "Variable de regroupement (frailty)"},
+                    "entry": {"type": "string", "description": "Variable de troncature à gauche optionnelle"},
+                },
+                "required": ["duration", "event", "predictors", "cluster"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -288,7 +476,26 @@ _TOOLS_REQUIRING_DF = [
     "run_firth_logistic",
     "check_multicollinearity",
     "check_sample_size",
+    "run_kaplan_meier",
+    "run_logrank_test",
+    "run_cox_ph",
+    "run_aft",
+    "run_cumulative_incidence",
+    "run_weibull_reliability",
+    "run_cox_frailty",
 ]
+
+
+def _validate_survival_roles_if_available(
+    data_dictionary: Any | None,
+    required_roles: dict[str, str | tuple[str, ...]],
+) -> None:
+    """Valide les rôles de survie lorsque l'appelant fournit un dictionnaire."""
+    if data_dictionary is None:
+        return
+    from app.survival.validation import validate_survival_roles
+
+    validate_survival_roles(data_dictionary, required_roles)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -333,8 +540,15 @@ def execute_tool(
     if name == "generate_report":
         from app.reports.generator import generate_report
 
+        assert result is not None
         output_format = arguments.get("output_format", "html")
         return generate_report(result=result, output_format=output_format)
+
+    if df is None:
+        raise ValueError(
+            f"Outil '{name}' non reconnu. "
+            f"Outils disponibles : {', '.join(_AVAILABLE_TOOLS)}"
+        )
 
     # ── Tests classiques (Phase 3) ───────────────────────────────────
     if name == "run_chi_square":
@@ -418,6 +632,122 @@ def execute_tool(
             df=df,
             method=arguments["method"],
             n_predictors=arguments["n_predictors"],
+        )
+
+    # ── Survie et fiabilité (Phase 21) ───────────────────────────────
+    if name == "run_kaplan_meier":
+        from app.survival.km import run_kaplan_meier
+
+        duration = arguments["duration"]
+        event = arguments["event"]
+        _validate_survival_roles_if_available(
+            data_dictionary, {duration: "duration", event: "event"}
+        )
+        return run_kaplan_meier(
+            df=df,
+            duration=duration,
+            event=event,
+            group=arguments.get("group"),
+            confidence_level=arguments.get("confidence_level", 0.95),
+        )
+
+    if name == "run_logrank_test":
+        from app.survival.km import run_logrank_test
+
+        duration = arguments["duration"]
+        event = arguments["event"]
+        _validate_survival_roles_if_available(
+            data_dictionary, {duration: "duration", event: "event"}
+        )
+        return run_logrank_test(
+            df=df,
+            duration=duration,
+            event=event,
+            group=arguments["group"],
+        )
+
+    if name == "run_cox_ph":
+        from app.survival.cox import run_cox_ph
+
+        duration = arguments["duration"]
+        event = arguments["event"]
+        _validate_survival_roles_if_available(
+            data_dictionary, {duration: "duration", event: "event"}
+        )
+        return run_cox_ph(
+            df=df,
+            duration=duration,
+            event=event,
+            predictors=arguments["predictors"],
+            strata=arguments.get("strata"),
+            entry=arguments.get("entry"),
+            penalizer=arguments.get("penalizer", 0.0),
+        )
+
+    if name == "run_aft":
+        from app.survival.aft import run_aft
+
+        duration = arguments["duration"]
+        event = arguments["event"]
+        _validate_survival_roles_if_available(
+            data_dictionary, {duration: "duration", event: "event"}
+        )
+        return run_aft(
+            df=df,
+            duration=duration,
+            event=event,
+            predictors=arguments["predictors"],
+            distribution=arguments.get("distribution", "weibull"),
+            penalizer=arguments.get("penalizer", 0.0),
+        )
+
+    if name == "run_cumulative_incidence":
+        from app.survival.competing import run_cumulative_incidence
+
+        duration = arguments["duration"]
+        event_type = arguments["event_type"]
+        _validate_survival_roles_if_available(
+            data_dictionary,
+            {duration: "duration", event_type: ("event", "event_type")},
+        )
+        return run_cumulative_incidence(
+            df=df,
+            duration=duration,
+            event_type=event_type,
+            event_of_interest=arguments["event_of_interest"],
+            group=arguments.get("group"),
+        )
+
+    if name == "run_weibull_reliability":
+        from app.survival.reliability import run_weibull_reliability
+
+        duration = arguments["duration"]
+        event = arguments["event"]
+        _validate_survival_roles_if_available(
+            data_dictionary, {duration: "duration", event: "event"}
+        )
+        return run_weibull_reliability(
+            df=df,
+            duration=duration,
+            event=event,
+            confidence_level=arguments.get("confidence_level", 0.95),
+        )
+
+    if name == "run_cox_frailty":
+        from app.survival.frailty import run_cox_frailty
+
+        duration = arguments["duration"]
+        event = arguments["event"]
+        _validate_survival_roles_if_available(
+            data_dictionary, {duration: "duration", event: "event"}
+        )
+        return run_cox_frailty(
+            df=df,
+            duration=duration,
+            event=event,
+            predictors=arguments["predictors"],
+            cluster=arguments["cluster"],
+            entry=arguments.get("entry"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

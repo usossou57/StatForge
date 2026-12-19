@@ -12,6 +12,7 @@ import statsmodels.api as sm
 from sklearn.linear_model import ElasticNet, Lasso, Ridge
 from sklearn.preprocessing import StandardScaler
 
+from app.diagnostics.checks_regression import run_all_regression_diagnostics
 from app.results.models import AnalysisResult
 from app.statistics.registry import MethodSpec, register_method
 
@@ -101,7 +102,36 @@ def run_ridge_regression(
         "n_obs": int(n),
         "n_predictors": int(p),
         "standardized": standardize,
+        "tables": {
+            "fitted_curve": [
+                {"fitted": float(f), "observed": float(o), "residual": float(r)}
+                for f, o, r in zip(y_pred, y, residuals)
+            ]
+        }
     }
+
+    # Diagnostics basiques pour sklearn (résidus)
+    from app.diagnostics.checks_regression import check_residual_normality, check_autocorrelation, check_heteroscedasticity
+    
+    # Créer un objet result-like pour les diagnostics
+    class SklearnResult:
+        def __init__(self, residuals, fittedvalues, model, exog):
+            self.resid = residuals
+            self.fittedvalues = fittedvalues
+            self.model = type('Model', (), {'exog': exog})()
+            # Pour convergence
+            self.converged = True
+            self.mle_retvals = {"converged": True}
+    
+    # Exog pour les tests (ajouter constante)
+    exog = np.column_stack([np.ones(n), X_scaled])
+    sklearn_result = SklearnResult(residuals, y_pred, model, exog)
+    
+    diagnostics = []
+    diagnostics.extend(check_residual_normality(sklearn_result, residuals))
+    diagnostics.extend(check_autocorrelation(sklearn_result, residuals))
+    diagnostics.extend(check_heteroscedasticity(sklearn_result, residuals))
+    # Note: overdispersion et convergence non applicables pour Ridge
 
     generated_code = f"""import pandas as pd
 from sklearn.linear_model import Ridge
@@ -136,7 +166,7 @@ print(f"Intercept: {{model.intercept_:.4f}}")
         confidence_intervals={},  # Pas d'IC pour Ridge
         p_values={},  # Pas de p-values pour Ridge
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=["Ridge ne fournit pas de p-values ni d'intervalles de confiance"],
         assumptions_checked=[
             "Linéarité de la relation",
@@ -227,7 +257,32 @@ def run_lasso_regression(
         "n_predictors": int(p),
         "n_selected": int(n_selected),
         "standardized": standardize,
+        "tables": {
+            "fitted_curve": [
+                {"fitted": float(f), "observed": float(o), "residual": float(r)}
+                for f, o, r in zip(y_pred, y, residuals)
+            ]
+        }
     }
+
+    # Diagnostics basiques pour sklearn
+    from app.diagnostics.checks_regression import check_residual_normality, check_autocorrelation, check_heteroscedasticity
+    
+    class SklearnResult:
+        def __init__(self, residuals, fittedvalues, model, exog):
+            self.resid = residuals
+            self.fittedvalues = fittedvalues
+            self.model = type('Model', (), {'exog': exog})()
+            self.converged = True
+            self.mle_retvals = {"converged": True}
+    
+    exog = np.column_stack([np.ones(n), X_scaled])
+    sklearn_result = SklearnResult(residuals, y_pred, model, exog)
+    
+    diagnostics = []
+    diagnostics.extend(check_residual_normality(sklearn_result, residuals))
+    diagnostics.extend(check_autocorrelation(sklearn_result, residuals))
+    diagnostics.extend(check_heteroscedasticity(sklearn_result, residuals))
 
     generated_code = f"""import pandas as pd
 from sklearn.linear_model import Lasso
@@ -263,7 +318,7 @@ print(f"Intercept: {{model.intercept_:.4f}}")
         confidence_intervals={},
         p_values={},
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=["Lasso ne fournit pas de p-values ni d'intervalles de confiance"],
         assumptions_checked=[
             "Linéarité de la relation",
@@ -356,7 +411,32 @@ def run_elastic_net_regression(
         "n_predictors": int(p),
         "n_selected": int(n_selected),
         "standardized": standardize,
+        "tables": {
+            "fitted_curve": [
+                {"fitted": float(f), "observed": float(o), "residual": float(r)}
+                for f, o, r in zip(y_pred, y, residuals)
+            ]
+        }
     }
+
+    # Diagnostics basiques pour sklearn
+    from app.diagnostics.checks_regression import check_residual_normality, check_autocorrelation, check_heteroscedasticity
+    
+    class SklearnResult:
+        def __init__(self, residuals, fittedvalues, model, exog):
+            self.resid = residuals
+            self.fittedvalues = fittedvalues
+            self.model = type('Model', (), {'exog': exog})()
+            self.converged = True
+            self.mle_retvals = {"converged": True}
+    
+    exog = np.column_stack([np.ones(n), X_scaled])
+    sklearn_result = SklearnResult(residuals, y_pred, model, exog)
+    
+    diagnostics = []
+    diagnostics.extend(check_residual_normality(sklearn_result, residuals))
+    diagnostics.extend(check_autocorrelation(sklearn_result, residuals))
+    diagnostics.extend(check_heteroscedasticity(sklearn_result, residuals))
 
     generated_code = f"""import pandas as pd
 from sklearn.linear_model import ElasticNet
@@ -392,7 +472,7 @@ print(f"Intercept: {{model.intercept_:.4f}}")
         confidence_intervals={},
         p_values={},
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=["Elastic Net ne fournit pas de p-values ni d'intervalles de confiance"],
         assumptions_checked=[
             "Linéarité de la relation",

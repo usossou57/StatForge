@@ -14,6 +14,7 @@ import statsmodels
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
+from app.diagnostics.checks_regression import run_all_regression_diagnostics
 from app.results.models import AnalysisResult
 
 
@@ -89,7 +90,16 @@ def run_linear_regression(
         "aic": float(model.aic),
         "bic": float(model.bic),
         "n_obs": int(model.nobs),
+        "tables": {
+            "fitted_curve": [
+                {"fitted": float(f), "observed": float(o), "residual": float(r)}
+                for f, o, r in zip(model.fittedvalues, df.loc[model.model.data.orig_exog.index, outcome], model.resid)
+            ]
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(model)
 
     # Code reproductible
     generated_code = f"""import pandas as pd
@@ -115,7 +125,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Linéarité",
@@ -191,7 +201,16 @@ def run_logistic_regression(
         "bic": float(model.bic),
         "n_obs": int(model.nobs),
         "odds_ratios": odds_ratios,
+        "tables": {
+            "fitted_curve": [
+                {"fitted_prob": float(f), "observed": int(o)}
+                for f, o in zip(model.predict(), df.loc[model.model.data.orig_exog.index, outcome])
+            ]
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(model)
 
     # Code reproductible
     generated_code = f"""import pandas as pd
@@ -219,7 +238,7 @@ print(np.exp(model.params))
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Indépendance des observations",
@@ -368,6 +387,9 @@ def run_multinomial_logistic_regression(
         "n_observations": len(outcome_encoded),
     }
 
+    # Diagnostics (T18.5) - pour MNLogit, on vérifie la convergence
+    diagnostics = run_all_regression_diagnostics(model)
+
     # ── Code reproductible ──────────────────────────────────────────────
     generated_code = (
         "import pandas as pd\n"
@@ -398,7 +420,7 @@ def run_multinomial_logistic_regression(
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Indépendance des observations (IIA)",
@@ -539,6 +561,14 @@ def run_firth_logistic(
             "n_obs": int(r_result.get("n_obs", len(df))),
         }
 
+        # Diagnostics basiques pour modèle via R (convergence)
+        warnings = [firth_warning] if firth_warning else []
+        if not r_result.get("converged", True):
+            warnings.append(
+                "Le modèle Firth n'a pas convergé de manière optimale via R. "
+                "Les résultats peuvent être non fiables."
+            )
+
         generated_code = """import pandas as pd
 # Ce modèle utilise la correction de Firth via le pont R (logistf) 
 # pour garantir la convergence en cas de séparation des données.
@@ -560,8 +590,8 @@ df = pd.read_csv("CHEMIN_VERS_VOS_DONNEES.csv")
             confidence_intervals=confidence_intervals,
             p_values=p_values,
             model_metrics=model_metrics,
-            diagnostics=[],
-            warnings=[firth_warning] if firth_warning else [],
+            diagnostics=[],  # Modèle via R - diagnostics limités
+            warnings=warnings,
             assumptions_checked=[
                 "Indépendance des observations",
                 "Correction de Firth pour séparation",

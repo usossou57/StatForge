@@ -1,0 +1,22 @@
+{
+  "method_id": "weibull_reliability",
+  "dataset": "tests/benchmarks/data/survival_demo.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "survival::survreg",
+  "r_script": "tests/benchmarks/weibull_reliability.R",
+  "params": {
+    "duration": "time",
+    "event": "event"
+  },
+  "expected": {
+    "lambda": 31.0276249554636,
+    "rho": 1.01457412428873,
+    "MTTF": 30.841817368266,
+    "B10": 3.37648969411212,
+    "B50": 21.620239473105,
+    "reliability_times": [1, 10, 50, 100, 500],
+    "reliability_curve": [0.969809468848631, 0.728317251507347, 0.197362655070581, 0.0376894076246703, 5.15395620397817e-08]
+  },
+  "rtol": 0.0001,
+  "tolerance_rationale": "Estimation MLE itérative via survreg : rel=1e-4 (V2 §6.3). MTTF, B10 et B50 sont des transformations fermées des paramètres Weibull (gamma, quantiles) ; la courbe de fiabilité vaut S(t)=exp(-(t/lambda)^rho). t=1000 est omis (S ~ 1e-15, sensible à la précision de l'optimiseur)."
+}

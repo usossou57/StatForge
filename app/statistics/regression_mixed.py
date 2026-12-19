@@ -12,6 +12,7 @@ import statsmodels
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
+from app.diagnostics.checks_mixed import run_all_mixed_diagnostics
 from app.results.models import AnalysisResult
 from app.statistics.registry import MethodSpec, register_method
 
@@ -35,12 +36,15 @@ def _build_formula(outcome: str, predictors: list[str]) -> str:
 # ============================================================================
 
 
-def run_mixed_effects_regression(
+def run_linear_mixed_model(
     df: pd.DataFrame,
     outcome: str,
-    fixed_predictors: list[str],
-    group_var: str,
-    random_effects: str = "1",  # "1" = intercept aléatoire, "1+x" = pente aléatoire
+    fixed: list[str] | None = None,
+    fixed_predictors: list[str] | None = None,
+    group: str | None = None,
+    group_var: str | None = None,
+    random_slopes: list[str] | None = None,
+    reml: bool = True,
 ) -> AnalysisResult:
     """Ajuste un modèle linéaire à effets mixtes (LMM).
 
@@ -50,35 +54,54 @@ def run_mixed_effects_regression(
     Args:
         df: DataFrame contenant les données.
         outcome: Nom de la variable cible continue.
-        fixed_predictors: Liste des noms des variables prédictives fixes.
-        group_var: Nom de la variable de regroupement (effet aléatoire).
-        random_effects: Structure des effets aléatoires. "1" pour intercept
-            aléatoire uniquement, "1+x1" pour intercept + pente aléatoire.
+        fixed: Liste des noms des variables prédictives fixes (nouveau nom).
+        fixed_predictors: Liste des noms des variables prédictives fixes (ancien nom, déprécié).
+        group: Nom de la variable de regroupement (effet aléatoire) (nouveau nom).
+        group_var: Nom de la variable de regroupement (effet aléatoire) (ancien nom, déprécié).
+        random_slopes: Liste optionnelle des prédicteurs avec pente aléatoire.
+        reml: Utiliser REML (True) ou ML (False) pour l'estimation.
 
     Returns:
         AnalysisResult avec effets fixes, composantes de variance, ICC, etc.
     """
+    # Compatibilité ascendante : supporter les deux noms de paramètres
+    if fixed is None and fixed_predictors is not None:
+        fixed = fixed_predictors
+    if group is None and group_var is not None:
+        group = group_var
+    
+    if fixed is None:
+        raise ValueError("Le paramètre 'fixed' (ou 'fixed_predictors') est requis.")
+    if group is None:
+        raise ValueError("Le paramètre 'group' (ou 'group_var') est requis.")
+
     if df is None:
         raise ValueError("L'exécution de cette fonction nécessite un DataFrame (df) valide.")
     if outcome not in df.columns:
         raise ValueError(f"La variable '{outcome}' n'existe pas dans le DataFrame.")
-    if group_var not in df.columns:
-        raise ValueError(f"La variable de groupe '{group_var}' n'existe pas dans le DataFrame.")
-    for pred in fixed_predictors:
+    if group not in df.columns:
+        raise ValueError(f"La variable de groupe '{group}' n'existe pas dans le DataFrame.")
+    for pred in fixed:
         if pred not in df.columns:
             raise ValueError(f"Le prédicteur '{pred}' n'existe pas dans le DataFrame.")
 
     # Construire la formule fixe
-    fixed_formula = _build_formula(outcome, fixed_predictors)
+    fixed_formula = _build_formula(outcome, fixed)
+
+    # Construire la formule des effets aléatoires
+    re_formula = "1"
+    if random_slopes:
+        # Format: "1 + x1 + x2" pour intercept + pentes aléatoires
+        re_formula = "1 + " + " + ".join(random_slopes)
 
     # Ajuster le modèle MixedLM
-    # groups doit être une Series ou un nom de colonne
     model = smf.mixedlm(
         fixed_formula,
         data=df,
-        groups=df[group_var],
+        groups=df[group],
+        re_formula=re_formula,
     )
-    result = model.fit(reml=True, disp=False)
+    result = model.fit(reml=reml, disp=False)
 
     # Extraire les effets fixes
     estimates = result.fe_params.to_dict()
@@ -94,10 +117,16 @@ def run_mixed_effects_regression(
 
     # Composantes de variance (effets aléatoires)
     random_effects_variance = {
-        "group_var": group_var,
+        "group_var": group,
         "variance_intercept": float(result.cov_re.iloc[0, 0]) if result.cov_re is not None else np.nan,
         "variance_residual": float(result.scale),
     }
+
+    # Ajouter les variances des pentes aléatoires si présentes
+    if random_slopes and result.cov_re is not None:
+        for i, slope in enumerate(random_slopes):
+            if i + 1 < result.cov_re.shape[0]:
+                random_effects_variance[f"variance_{slope}"] = float(result.cov_re.iloc[i + 1, i + 1])
 
     # Calcul de l'ICC (Intraclass Correlation Coefficient)
     var_group = random_effects_variance["variance_intercept"]
@@ -109,11 +138,27 @@ def run_mixed_effects_regression(
     llf = float(result.llf)
     n_obs = int(result.nobs)
     k_fe = len(result.fe_params)
-    k_re = 2  # variance intercept + variance résiduelle
+    k_re = 2  # variance intercept + variance résiduelle (toujours 2 pour LMM)
     k_params = k_fe + k_re
-    
+
     aic = float(-2 * llf + 2 * k_params)
     bic = float(-2 * llf + k_params * np.log(n_obs))
+
+    # Courbe ajustée pour fitted_curve (spec T18.4/T19)
+    if len(fixed) >= 1:
+        pred = fixed[0]
+        x_vals = np.linspace(df[pred].min(), df[pred].max(), 100)
+        x_df = pd.DataFrame({pred: x_vals})
+        for p in fixed[1:]:
+            x_df[p] = df[p].mean()
+        # Pour les effets aléatoires, on utilise la moyenne (effets marginaux)
+        y_fitted = result.predict(x_df)
+        fitted_curve = [
+            {"x": float(x), "fitted": float(y)}
+            for x, y in zip(x_vals, y_fitted)
+        ]
+    else:
+        fitted_curve = []
 
     # Métriques du modèle
     model_metrics = {
@@ -122,17 +167,25 @@ def run_mixed_effects_regression(
         "aic": aic,
         "bic": bic,
         "n_obs": n_obs,
-        "n_groups": int(result.n_groups) if hasattr(result, "n_groups") else int(df[group_var].nunique()),
+        "n_groups": int(result.n_groups) if hasattr(result, "n_groups") else int(df[group].nunique()),
         "icc": float(icc),
+        "reml": reml,
         "random_effects": random_effects_variance,
+        "tables": {
+            "fitted_curve": fitted_curve,
+        }
     }
+
+    # Diagnostics (T19.4)
+    diagnostics = run_all_mixed_diagnostics(result, df=df, group_var=group)
 
     generated_code = f"""import pandas as pd
 import statsmodels.formula.api as smf
 
 df = pd.read_csv("CHEMIN_VERS_VOS_DONNEES.csv")
 formula = "{fixed_formula}"
-model = smf.mixedlm(formula, data=df, groups=df["{group_var}"]).fit(reml=True)
+re_formula = "{re_formula}"
+model = smf.mixedlm(formula, data=df, groups=df["{group}"], re_formula=re_formula).fit(reml={reml})
 print(model.summary())
 print("\\nComposantes de variance:")
 print(model.cov_re)
@@ -144,17 +197,17 @@ print(f"\\nICC: {{model.cov_re.iloc[0, 0] / (model.cov_re.iloc[0, 0] + model.sca
         dataset_id="in_memory",
         variables={
             outcome: {"role": "outcome"},
-            **{p: {"role": "predictor"} for p in fixed_predictors},
-            group_var: {"role": "group"},
+            **{p: {"role": "predictor"} for p in fixed},
+            group: {"role": "group"},
         },
-        sample_size=int(result.nobs),
-        preprocessing=[f"Modèle ajusté avec REML, groupe: {group_var}"],
+        sample_size=n_obs,
+        preprocessing=[f"Modèle ajusté avec {'REML' if reml else 'ML'}, groupe: {group}, effets aléatoires: {re_formula}"],
         estimates=estimates,
         standard_errors=standard_errors,
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Normalité des effets aléatoires",
@@ -194,7 +247,11 @@ register_method(
         r_reference="lme4::lmer",
         phase=19,
         extra=None,
-        default_params={"random_effects": "1"},
+        default_params={"random_slopes": None, "reml": True},
     ),
-    run_mixed_effects_regression,
+    run_linear_mixed_model,
 )
+
+
+# Alias pour rétrocompatibilité
+run_mixed_effects_regression = run_linear_mixed_model

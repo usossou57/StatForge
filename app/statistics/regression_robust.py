@@ -11,6 +11,7 @@ import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from statsmodels.robust.norms import HuberT, TukeyBiweight
 
+from app.diagnostics.checks_regression import run_all_regression_diagnostics
 from app.results.models import AnalysisResult
 from app.statistics.registry import MethodSpec, register_method
 
@@ -59,13 +60,40 @@ def run_robust_regression(
     ci = result.conf_int()
     confidence_intervals = {idx: (float(row[0]), float(row[1])) for idx, row in ci.iterrows()}
 
+    # Courbe ajustée pour fitted_curve (spec T18.4)
+    if len(predictors) == 1:
+        pred = predictors[0]
+        x_vals = np.linspace(df[pred].min(), df[pred].max(), 100)
+        x_df = pd.DataFrame({pred: x_vals})
+        # Pour les autres prédicteurs, utiliser la moyenne
+        for p in predictors[1:]:
+            x_df[p] = df[p].mean()
+        y_fitted = result.predict(x_df)
+        fitted_curve = [
+            {"x": float(x), "fitted": float(y)} 
+            for x, y in zip(x_vals, y_fitted)
+        ]
+    else:
+        # Multi-prédicteurs : utiliser les valeurs observées
+        y_fitted = result.fittedvalues
+        fitted_curve = [
+            {"index": int(i), "fitted": float(y), "observed": float(df[outcome].iloc[i])} 
+            for i, y in enumerate(y_fitted)
+        ]
+
     model_metrics = {
         "method_family": "regression",
         "m_estimator": m_estimator,
         "n_obs": int(result.nobs),
         "df_resid": int(result.df_resid),
         "scale": float(result.scale),
+        "tables": {
+            "fitted_curve": fitted_curve,
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import statsmodels.api as sm
@@ -88,7 +116,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[],
         assumptions_checked=[
             "Linéarité de la relation (sauf pour les outliers)",
@@ -136,13 +164,28 @@ def run_polynomial_regression(
     ci = result.conf_int()
     confidence_intervals = {idx: (float(row[0]), float(row[1])) for idx, row in ci.iterrows()}
 
+    # Courbe ajustée pour fitted_curve (spec T18.4)
+    x_vals = np.linspace(df[predictor].min(), df[predictor].max(), 100)
+    x_df = pd.DataFrame({predictor: x_vals})
+    y_fitted = result.predict(x_df)
+    fitted_curve = [
+        {"x": float(x), "fitted": float(y)} 
+        for x, y in zip(x_vals, y_fitted)
+    ]
+
     model_metrics = {
         "method_family": "regression",
         "degree": int(degree),
         "r2": float(result.rsquared),
         "r2_adj": float(result.rsquared_adj),
         "n_obs": int(result.nobs),
+        "tables": {
+            "fitted_curve": fitted_curve,
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import statsmodels.formula.api as smf
@@ -164,7 +207,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=["Attention au surajustement (overfitting) pour les degrés élevés."],
         assumptions_checked=[
             "Relation polynomiale appropriée",
@@ -227,6 +270,17 @@ def run_spline_regression(
     ci = result.conf_int()
     confidence_intervals = {idx: (float(row[0]), float(row[1])) for idx, row in ci.iterrows()}
 
+    # Courbe ajustée pour fitted_curve (spec T18.4)
+    x_vals = np.linspace(df[predictor].min(), df[predictor].max(), 100)
+    x_df = pd.DataFrame({predictor: x_vals})
+    X_spline_pred = patsy.dmatrix(spline_formula, data=x_df, return_type="dataframe")
+    X_with_intercept_pred = sm.add_constant(X_spline_pred, has_constant='add')
+    y_fitted = result.predict(X_with_intercept_pred)
+    fitted_curve = [
+        {"x": float(x), "fitted": float(y)} 
+        for x, y in zip(x_vals, y_fitted)
+    ]
+
     model_metrics = {
         "method_family": "regression",
         "df_spline": int(df_spline),
@@ -234,7 +288,13 @@ def run_spline_regression(
         "r2": float(result.rsquared),
         "r2_adj": float(result.rsquared_adj),
         "n_obs": int(result.nobs),
+        "tables": {
+            "fitted_curve": fitted_curve,
+        }
     }
+
+    # Diagnostics (T18.5)
+    diagnostics = run_all_regression_diagnostics(result)
 
     generated_code = f"""import pandas as pd
 import patsy
@@ -262,7 +322,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=["Les coefficients individuels des splines sont difficiles à interpréter isolément."],
         assumptions_checked=[
             "Relation lisse et continue",

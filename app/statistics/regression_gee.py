@@ -19,6 +19,7 @@ from statsmodels.genmod.cov_struct import (
     Unstructured,
 )
 
+from app.diagnostics.checks_mixed import run_all_mixed_diagnostics
 from app.results.models import AnalysisResult
 from app.statistics.registry import MethodSpec, register_method
 
@@ -172,6 +173,21 @@ def run_gee_regression(
         except Exception:
             pass
 
+    # Courbe ajustée pour fitted_curve
+    if len(predictors) >= 1:
+        pred = predictors[0]
+        x_vals = np.linspace(df[pred].min(), df[pred].max(), 100)
+        x_df = pd.DataFrame({pred: x_vals})
+        for p in predictors[1:]:
+            x_df[p] = df[p].mean()
+        y_fitted = result.predict(x_df)
+        fitted_curve = [
+            {"x": float(x), "fitted": float(y)}
+            for x, y in zip(x_vals, y_fitted)
+        ]
+    else:
+        fitted_curve = []
+
     model_metrics = {
         "method_family": "gee",
         "family": family,
@@ -183,7 +199,13 @@ def run_gee_regression(
         "n_groups": n_groups,
         "n_params": k_params,
         "correlation_params": corr_params,
+        "tables": {
+            "fitted_curve": fitted_curve,
+        }
     }
+
+    # Diagnostics (T19.4)
+    diagnostics = run_all_mixed_diagnostics(result, df=df, group_var=group_var)
 
     generated_code = f"""import pandas as pd
 import statsmodels.formula.api as smf
@@ -228,7 +250,7 @@ print(model.summary())
         confidence_intervals=confidence_intervals,
         p_values=p_values,
         model_metrics=model_metrics,
-        diagnostics=[],
+        diagnostics=diagnostics,
         warnings=[
             "Les erreurs standards sont robustes (sandwich estimator).",
             "La structure de corrélation de travail n'affecte pas la consistance des estimateurs, "
