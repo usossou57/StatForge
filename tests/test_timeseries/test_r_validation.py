@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 
 from app.statistics.registry import get_method
+from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
 from app.timeseries.stationarity import (
     run_adf_test,
@@ -37,6 +38,7 @@ METHOD_IDS = [
     "kpss_test",
     "cointegration_test",
     "granger_causality",
+    "arima",
 ]
 
 
@@ -312,3 +314,145 @@ def test_granger_causality_matches_r(
             rtol,
             f"p-value de Granger ({key})",
         )
+
+
+def test_arima_matches_r(r_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("arima")
+    params = reference["params"]
+    expected_by_scenario = reference["expected"]
+    rtol = float(reference["rtol"])
+
+    def check_coefficients(
+        result_estimates: dict[str, float],
+        expected_coefficients: dict[str, float],
+        scenario: str,
+    ) -> None:
+        for name, expected_value in expected_coefficients.items():
+            assert name in result_estimates, f"{scenario} : coefficient {name} absent"
+            _assert_close(
+                result_estimates[name],
+                expected_value,
+                rtol,
+                f"{scenario} coefficient {name}",
+            )
+
+    def check_metrics(
+        result_metrics: dict[str, Any],
+        expected: dict[str, Any],
+        scenario: str,
+    ) -> None:
+        _assert_close(
+            result_metrics["log_likelihood"],
+            expected["log_likelihood"],
+            rtol,
+            f"{scenario} log-vraisemblance",
+        )
+        _assert_close(
+            result_metrics["aic"],
+            expected["aic"],
+            rtol,
+            f"{scenario} AIC",
+        )
+        _assert_close(
+            result_metrics["bic"],
+            expected["bic"],
+            rtol,
+            f"{scenario} BIC",
+        )
+
+    # 1. ARIMA(1,1,1)
+    p_arima = params["arima"]
+    expected_arima = expected_by_scenario["arima"]
+    result_arima = run_arima(
+        r_dataset,
+        p_arima["time"],
+        p_arima["value"],
+        order=p_arima["order"],
+        seasonal_order=p_arima["seasonal_order"],
+        exog=p_arima["exog"],
+    )
+    check_coefficients(
+        result_arima.estimates, expected_arima["coefficients"], "arima"
+    )
+    check_metrics(result_arima.model_metrics, expected_arima, "arima")
+    lb_expected = expected_arima["ljung_box"]
+    lb_actual = result_arima.model_metrics["ljung_box"]
+    assert lb_actual["lags"] == lb_expected["lags"]
+    assert lb_actual["model_df"] == lb_expected["model_df"]
+    _assert_close(
+        lb_actual["statistic"],
+        lb_expected["statistic"],
+        rtol,
+        "arima Ljung-Box statistique",
+    )
+    _assert_close(
+        lb_actual["p_value"],
+        lb_expected["p_value"],
+        rtol,
+        "arima Ljung-Box p-value",
+    )
+
+    # 2. SARIMAX(1,1,1) avec covariable exogène déterministe xreg.
+    p_sarimax = params["sarimax"]
+    expected_sarimax = expected_by_scenario["sarimax"]
+    df_sarimax = r_dataset.copy()
+    t = np.arange(len(df_sarimax), dtype=float)
+    df_sarimax["xreg"] = np.sin(2.0 * np.pi * t / 12.0)
+    exog_param = p_sarimax["exog"]
+    exog_names = [exog_param] if isinstance(exog_param, str) else exog_param
+    result_sarimax = run_arima(
+        df_sarimax,
+        p_sarimax["time"],
+        p_sarimax["value"],
+        order=p_sarimax["order"],
+        seasonal_order=p_sarimax["seasonal_order"],
+        exog=exog_names,
+    )
+    check_coefficients(
+        result_sarimax.estimates,
+        expected_sarimax["coefficients"],
+        "sarimax",
+    )
+    check_metrics(result_sarimax.model_metrics, expected_sarimax, "sarimax")
+    lb_expected = expected_sarimax["ljung_box"]
+    lb_actual = result_sarimax.model_metrics["ljung_box"]
+    assert lb_actual["lags"] == lb_expected["lags"]
+    assert lb_actual["model_df"] == lb_expected["model_df"]
+    _assert_close(
+        lb_actual["statistic"],
+        lb_expected["statistic"],
+        rtol,
+        "sarimax Ljung-Box statistique",
+    )
+    _assert_close(
+        lb_actual["p_value"],
+        lb_expected["p_value"],
+        rtol,
+        "sarimax Ljung-Box p-value",
+    )
+
+    # 3. SARIMA(1,1,0)(0,1,0)[12] : le Ljung-Box est documenté mais non
+    # comparé numériquement (état initial du filtre légèrement différent).
+    p_sarima = params["sarima"]
+    expected_sarima = expected_by_scenario["sarima"]
+    result_sarima = run_arima(
+        r_dataset,
+        p_sarima["time"],
+        p_sarima["value"],
+        order=p_sarima["order"],
+        seasonal_order=p_sarima["seasonal_order"],
+        exog=p_sarima["exog"],
+    )
+    check_coefficients(
+        result_sarima.estimates, expected_sarima["coefficients"], "sarima"
+    )
+    check_metrics(result_sarima.model_metrics, expected_sarima, "sarima")
+    assert "ljung_box_documentation" in expected_sarima
+    lb_sarima = result_sarima.model_metrics["ljung_box"]
+    assert math.isfinite(lb_sarima["statistic"])
+    assert math.isfinite(lb_sarima["p_value"])
+    assert lb_sarima["lags"] == expected_sarima["ljung_box_documentation"]["lags"]
+    assert (
+        lb_sarima["model_df"]
+        == expected_sarima["ljung_box_documentation"]["model_df"]
+    )

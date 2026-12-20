@@ -7,8 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from app.diagnostics.checks_timeseries import (
+    check_arima_convergence,
     check_cointegration,
     check_exponential_smoothing_convergence,
+    check_residual_autocorrelation,
     check_stationarity,
 )
 from app.diagnostics.models import Severity
@@ -206,3 +208,122 @@ def test_cointegration_requires_expected_parameters() -> None:
         check_cointegration(method="engle_granger")
     with pytest.raises(InvalidMethodInputError, match="rang"):
         check_cointegration(method="johansen")
+
+
+# ============================================================================
+# T22.3 — ARIMA : convergence et Ljung-Box (AUTOCORRELATED_RESIDUALS)
+# ============================================================================
+
+
+def test_arima_convergence_failure_triggers_certain_issue() -> None:
+    fit = SimpleNamespace(
+        mle_retvals={"converged": False, "status": 2}
+    )
+    findings = check_arima_convergence(fit)
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "NONCONVERGENCE"
+    assert finding.severity == Severity.CERTAIN_ISSUE
+    assert finding.details["model"] == "arima"
+    assert finding.details["converged"] is False
+    assert finding.details["status"] == "2"
+
+
+def test_arima_convergence_warnings_trigger_probable_issue() -> None:
+    fit = SimpleNamespace(mle_retvals={"converged": True})
+    findings = check_arima_convergence(fit, ["optimisation lente"])
+    assert len(findings) == 1
+    assert findings[0].code == "NONCONVERGENCE"
+    assert findings[0].severity == Severity.PROBABLE_ISSUE
+    assert findings[0].details["warnings"] == ["optimisation lente"]
+
+
+def test_arima_convergence_ok_returns_no_finding() -> None:
+    fit = SimpleNamespace(mle_retvals={"converged": True})
+    assert check_arima_convergence(fit) == []
+
+
+def test_residual_autocorrelation_triggers_finding() -> None:
+    findings = check_residual_autocorrelation(
+        statistic=28.32,
+        p_value=0.0002,
+        lags=9,
+        model_df=2,
+        variable="value",
+    )
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "AUTOCORRELATED_RESIDUALS"
+    assert finding.severity == Severity.PROBABLE_ISSUE
+    assert finding.details == {
+        "test": "ljung_box",
+        "statistic": 28.32,
+        "p_value": 0.0002,
+        "lags": 9,
+        "model_df": 2,
+        "alpha": 0.05,
+        "variable": "value",
+    }
+    assert "Ljung-Box" in finding.message
+
+
+def test_residual_autocorrelation_not_significant_returns_no_finding() -> None:
+    assert (
+        check_residual_autocorrelation(
+            statistic=4.2, p_value=0.88, lags=9, model_df=1
+        )
+        == []
+    )
+    assert (
+        check_residual_autocorrelation(
+            statistic=4.2, p_value=0.05, lags=9, model_df=1
+        )
+        == []
+    )
+
+
+def test_residual_autocorrelation_non_finite_returns_no_finding() -> None:
+    assert (
+        check_residual_autocorrelation(
+            statistic=float("nan"), p_value=0.01, lags=9, model_df=1
+        )
+        == []
+    )
+    assert (
+        check_residual_autocorrelation(
+            statistic=1.0, p_value=float("inf"), lags=9, model_df=1
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1.0, -0.1, 1.5])
+def test_residual_autocorrelation_rejects_invalid_alpha(alpha: float) -> None:
+    with pytest.raises(InvalidMethodInputError, match="alpha"):
+        check_residual_autocorrelation(
+            statistic=1.0, p_value=0.01, lags=9, model_df=1, alpha=alpha
+        )
+
+
+@pytest.mark.parametrize("lags", [0, -1, 1.5, True])
+def test_residual_autocorrelation_rejects_invalid_lags(lags: object) -> None:
+    with pytest.raises(InvalidMethodInputError, match="lags"):
+        check_residual_autocorrelation(
+            statistic=1.0,
+            p_value=0.01,
+            lags=lags,  # type: ignore[arg-type]
+            model_df=1,
+        )
+
+
+@pytest.mark.parametrize("model_df", [-1, 1.5, True])
+def test_residual_autocorrelation_rejects_invalid_model_df(
+    model_df: object,
+) -> None:
+    with pytest.raises(InvalidMethodInputError, match="model_df"):
+        check_residual_autocorrelation(
+            statistic=1.0,
+            p_value=0.01,
+            lags=9,
+            model_df=model_df,  # type: ignore[arg-type]
+        )

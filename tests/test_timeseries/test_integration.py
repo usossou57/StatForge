@@ -1,4 +1,4 @@
-"""Intégration de la Phase 22 (T22.1 et T22.2) : registre, outils et codegen."""
+"""Intégration de la Phase 22 (T22.1, T22.2 et T22.3) : registre, outils et codegen."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from app.agent.tools import TOOL_SCHEMAS, execute_tool
 from app.results.codegen import generate_reproducible_code, list_codegen_methods
 from app.results.models import AnalysisResult
 from app.statistics.registry import get_method, list_methods
+from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
 from app.timeseries.stationarity import (
     run_adf_test,
@@ -30,6 +31,7 @@ TIMESERIES_METHOD_IDS = {
     "kpss_test",
     "cointegration_test",
     "granger_causality",
+    "arima",
 }
 TIMESERIES_TOOL_NAMES = {
     "run_stl_decomposition",
@@ -38,6 +40,7 @@ TIMESERIES_TOOL_NAMES = {
     "run_kpss_test",
     "run_cointegration_test",
     "run_granger_causality",
+    "run_arima",
 }
 
 
@@ -113,6 +116,8 @@ def test_registry_lists_timeseries_methods() -> None:
     assert methods["kpss_test"].r_reference == "tseries::kpss.test"
     assert methods["cointegration_test"].r_reference == "urca::ca.jo"
     assert methods["granger_causality"].r_reference == "lmtest::grangertest"
+    assert methods["arima"].r_reference == "forecast::Arima"
+    assert methods["arima"].reference_impl == "statsmodels.tsa.arima.model.ARIMA"
 
 
 def test_codegen_registry_covers_timeseries_methods() -> None:
@@ -155,6 +160,13 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
             "effect": "effect",
             "max_lag": 2,
         },
+        "arima": {
+            "time": "date",
+            "value": "value",
+            "order": [1, 1, 1],
+            "seasonal_order": None,
+            "exog": None,
+        },
     }
     for method_id, params in params_by_method.items():
         code = generate_reproducible_code(method_id, params)
@@ -172,6 +184,30 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
         },
     )
     compile(johansen_code, "<cointegration_test_johansen>", "exec")
+
+    sarima_code = generate_reproducible_code(
+        "arima",
+        {
+            "time": "date",
+            "value": "value",
+            "order": [1, 1, 0],
+            "seasonal_order": [0, 1, 0, 12],
+            "exog": None,
+        },
+    )
+    compile(sarima_code, "<arima_sarima>", "exec")
+
+    sarimax_code = generate_reproducible_code(
+        "arima",
+        {
+            "time": "date",
+            "value": "effect",
+            "order": [1, 0, 0],
+            "seasonal_order": None,
+            "exog": ["cause"],
+        },
+    )
+    compile(sarimax_code, "<arima_sarimax>", "exec")
 
 
 def test_timeseries_tools_exposed_and_dispatched(
@@ -241,6 +277,34 @@ def test_timeseries_tools_exposed_and_dispatched(
     assert isinstance(granger_result, AnalysisResult)
     assert granger_result.method == "granger_causality"
 
+    arima_result = execute_tool(
+        "run_arima",
+        {
+            "time": "date",
+            "value": "value",
+            "order": [1, 1, 0],
+            "seasonal_order": None,
+            "exog": None,
+        },
+        df=ts_df,
+    )
+    assert isinstance(arima_result, AnalysisResult)
+    assert arima_result.method == "arima"
+    assert arima_result.model_metrics["order"] == [1, 1, 0]
+
+    sarimax_result = execute_tool(
+        "run_arima",
+        {
+            "time": "date",
+            "value": "effect",
+            "order": [1, 0, 0],
+            "exog": ["cause"],
+        },
+        df=ts_multi_df,
+    )
+    assert isinstance(sarimax_result, AnalysisResult)
+    assert sarimax_result.model_metrics["exog"] == ["cause"]
+
     with pytest.raises(ValueError, match="DataFrame"):
         execute_tool(
             "run_stl_decomposition",
@@ -270,6 +334,7 @@ def test_timeseries_tools_exposed_and_dispatched(
             "run_granger_causality",
             {"time": "date", "cause": "cause", "effect": "effect", "max_lag": 1},
         ),
+        ("run_arima", {"time": "date", "value": "value", "order": [1, 0, 0]}),
     ]:
         with pytest.raises(ValueError, match="DataFrame"):
             execute_tool(tool_name, arguments, df=None)
@@ -284,6 +349,7 @@ def test_timeseries_tools_exposed_and_dispatched(
         "kpss_test",
         "cointegration_test",
         "granger_causality",
+        "arima",
     ],
 )
 def test_generated_timeseries_code_runs_standalone(
@@ -319,12 +385,16 @@ def test_generated_timeseries_code_runs_standalone(
         )
         source_df = ts_multi_df
         expected_token = "Engle-Granger"
-    else:
+    elif case_id == "granger_causality":
         result = run_granger_causality(
             ts_multi_df, "date", "cause", "effect", max_lag=2
         )
         source_df = ts_multi_df
         expected_token = "Lag 1"
+    else:
+        result = run_arima(ts_df, "date", "value", order=(1, 1, 0))
+        source_df = ts_df
+        expected_token = "Modèle ARIMA ajusté"
 
     code = result.generated_code
     assert code.strip()
@@ -346,3 +416,36 @@ def test_generated_timeseries_code_runs_standalone(
         f"stderr: {completed.stderr[-2000:]}"
     )
     assert expected_token in completed.stdout
+
+
+def test_generated_sarimax_code_runs_standalone(
+    ts_multi_df: pd.DataFrame,
+) -> None:
+    result = run_arima(
+        ts_multi_df,
+        "date",
+        "effect",
+        order=(1, 0, 0),
+        exog=["cause"],
+    )
+    code = result.generated_code
+    assert code.strip()
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        ts_multi_df.to_csv(tmp / "donnees.csv", index=False)
+        completed = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=tmp,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    assert completed.returncode == 0, (
+        f"Le script SARIMAX généré a échoué :\n"
+        f"stdout: {completed.stdout[-2000:]}\n"
+        f"stderr: {completed.stderr[-2000:]}"
+    )
+    assert "Modèle ARIMA ajusté" in completed.stdout
+    assert "Ljung-Box" in completed.stdout

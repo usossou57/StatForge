@@ -679,6 +679,58 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_arima",
+            "description": (
+                "Modèle ARIMA / SARIMA / SARIMAX via "
+                "statsmodels.tsa.arima.model.ARIMA. Si 'order' est omis, "
+                "recherche par AIC sur une grille bornée (p, q <= 3, d <= 2) "
+                "consignée dans execution_log. Diagnostics : convergence et "
+                "Ljung-Box des résidus (AUTOCORRELATED_RESIDUALS). La "
+                "colonne temporelle doit être datetime avec une fréquence "
+                "régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "order": {
+                        "type": ["array", "null"],
+                        "items": {"type": "integer", "minimum": 0},
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": (
+                            "Ordre (p, d, q) ; null = recherche AIC bornée"
+                        ),
+                    },
+                    "seasonal_order": {
+                        "type": ["array", "null"],
+                        "items": {"type": "integer", "minimum": 0},
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "description": "Ordre saisonnier (P, D, Q, s) ou null",
+                    },
+                    "exog": {
+                        "type": ["array", "null"],
+                        "items": {"type": "string"},
+                        "description": (
+                            "Noms des colonnes exogènes (SARIMAX) ou null"
+                        ),
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -730,6 +782,7 @@ _TOOLS_REQUIRING_DF = [
     "run_kpss_test",
     "run_cointegration_test",
     "run_granger_causality",
+    "run_arima",
 ]
 
 
@@ -1066,6 +1119,18 @@ def execute_tool(
             cause=arguments["cause"],
             effect=arguments["effect"],
             max_lag=arguments["max_lag"],
+        )
+
+    if name == "run_arima":
+        from app.timeseries.arima import run_arima
+
+        return run_arima(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            order=arguments.get("order"),
+            seasonal_order=arguments.get("seasonal_order"),
+            exog=arguments.get("exog"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
