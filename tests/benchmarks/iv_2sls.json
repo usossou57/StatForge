@@ -1,0 +1,42 @@
+{
+  "method_id": "iv_2sls",
+  "dataset": "tests/benchmarks/data/iv_data.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "AER::ivreg",
+  "r_package_version": "1.2.12",
+  "r_script": "tests/benchmarks/iv_2sls.R",
+  "params": {
+    "outcome": "y",
+    "endogenous": "x_endog",
+    "instruments": ["z1", "z2"],
+    "exogenous": "ex1",
+    "add_constant": true
+  },
+  "expected": {
+    "coefficients": {
+      "(Intercept)": 1.2190351342016,
+      "x_endog": 1.47919497519954,
+      "ex1": 0.480243921681543
+    },
+    "std_errors": {
+      "(Intercept)": 0.0739679937821179,
+      "x_endog": 0.0677789081547885,
+      "ex1": 0.0660224123787476
+    },
+    "p_values": {
+      "(Intercept)": 8.67975422511163e-44,
+      "x_endog": 1.13739658087642e-63,
+      "ex1": 3.1213452491348e-12
+    },
+    "n_obs": 300,
+    "weak_instruments_f": 169.059741096493,
+    "weak_instruments_p": 1.07115170092806e-49,
+    "wu_hausman_stat": 42.2679785165508,
+    "wu_hausman_p": 3.3763247603444e-10,
+    "sargan_stat": 0.0451909987147725,
+    "sargan_p": 0.83165321062928,
+    "first_stage_f_manual": 169.059741096493
+  },
+  "rtol": 1e-06,
+  "tolerance_rationale": "2SLS Python (linearmodels) vs R (AER::ivreg). Tolérance rel=1e-6 pour panel/IV (T22.11). Les coefficients, SE, Wu-Hausman et Sargan doivent concorder."
+}

@@ -81,6 +81,9 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "run_panel_random_effects" in tool_names
     assert "run_first_difference" in tool_names
     assert "run_hausman_test" in tool_names
+    assert "run_iv_2sls" in tool_names
+    assert "run_iv_liml" in tool_names
+    assert "run_iv_gmm" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:

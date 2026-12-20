@@ -1073,6 +1073,64 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             }
         }
     },
+    # ── Variables instrumentales (Phase 22 T22.9) ────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_iv_2sls",
+            "description": "Régression IV 2SLS via linearmodels. Rapporte première étape (F), Sargan, Wu-Hausman ; alerte WEAK_INSTRUMENT si F < 10.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "endogenous": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "instruments": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "exogenous": {"type": "array", "items": {"type": "string"}},
+                    "cov_type": {"type": "string", "default": "robust"},
+                    "add_constant": {"type": "boolean", "default": True}
+                },
+                "required": ["outcome", "endogenous", "instruments"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_iv_liml",
+            "description": "Régression IV LIML via linearmodels. Rapporte première étape, Sargan, Wu-Hausman.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "endogenous": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "instruments": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "exogenous": {"type": "array", "items": {"type": "string"}},
+                    "cov_type": {"type": "string", "default": "robust"},
+                    "add_constant": {"type": "boolean", "default": True}
+                },
+                "required": ["outcome", "endogenous", "instruments"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_iv_gmm",
+            "description": "Régression IV GMM via linearmodels. Rapporte première étape, Hansen J (j_stat).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "endogenous": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "instruments": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "exogenous": {"type": "array", "items": {"type": "string"}},
+                    "cov_type": {"type": "string", "default": "robust"},
+                    "add_constant": {"type": "boolean", "default": True}
+                },
+                "required": ["outcome", "endogenous", "instruments"]
+            }
+        }
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1136,6 +1194,9 @@ _TOOLS_REQUIRING_DF = [
     "run_panel_random_effects",
     "run_first_difference",
     "run_hausman_test",
+    "run_iv_2sls",
+    "run_iv_liml",
+    "run_iv_gmm",
 ]
 
 
@@ -1617,6 +1678,42 @@ def execute_tool(
             time=arguments["time"],
             outcome=arguments["outcome"],
             predictors=arguments["predictors"],
+        )
+
+    if name == "run_iv_2sls":
+        from app.econometrics.iv import run_iv_2sls
+        return run_iv_2sls(
+            df=df,
+            outcome=arguments["outcome"],
+            endogenous=arguments["endogenous"],
+            instruments=arguments["instruments"],
+            exogenous=arguments.get("exogenous"),
+            cov_type=arguments.get("cov_type", "robust"),
+            add_constant=bool(arguments.get("add_constant", True)),
+        )
+
+    if name == "run_iv_liml":
+        from app.econometrics.iv import run_iv_liml
+        return run_iv_liml(
+            df=df,
+            outcome=arguments["outcome"],
+            endogenous=arguments["endogenous"],
+            instruments=arguments["instruments"],
+            exogenous=arguments.get("exogenous"),
+            cov_type=arguments.get("cov_type", "robust"),
+            add_constant=bool(arguments.get("add_constant", True)),
+        )
+
+    if name == "run_iv_gmm":
+        from app.econometrics.iv import run_iv_gmm
+        return run_iv_gmm(
+            df=df,
+            outcome=arguments["outcome"],
+            endogenous=arguments["endogenous"],
+            instruments=arguments["instruments"],
+            exogenous=arguments.get("exogenous"),
+            cov_type=arguments.get("cov_type", "robust"),
+            add_constant=bool(arguments.get("add_constant", True)),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
