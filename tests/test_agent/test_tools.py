@@ -75,6 +75,8 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "run_garch" in tool_names
     assert "run_local_level_model" in tool_names
     assert "run_unobserved_components" in tool_names
+    assert "run_forecast_series" in tool_names
+    assert "run_backtest" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:

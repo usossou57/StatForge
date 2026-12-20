@@ -951,6 +951,53 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_forecast_series",
+            "description": (
+                "Prévision de série temporelle hors échantillon. Le modèle est "
+                "réajusté sur l'historique complet puis projette 'horizon' pas. "
+                "Modèles supportés : arima, holt_winters, local_level_model. "
+                "Aucune donnée future n'est utilisée pour l'ajustement."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {"type": "string", "description": "Colonne temporelle datetime"},
+                    "value": {"type": "string", "description": "Colonne numérique"},
+                    "model": {"type": "string", "description": "Modèle (arima, holt_winters, local_level_model)"},
+                    "horizon": {"type": "integer", "minimum": 1, "default": 12},
+                    "model_params": {"type": "object", "description": "Paramètres du modèle (ex: order pour ARIMA)"}
+                },
+                "required": ["time", "value"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_backtest",
+            "description": (
+                "Backtesting par origine glissante (rolling origin), sans "
+                "validation croisée aléatoire. Métriques : MAE, RMSE, MAPE "
+                "(None si zéros), MASE. Modèles : arima, holt_winters, local_level_model."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {"type": "string", "description": "Colonne temporelle datetime"},
+                    "value": {"type": "string", "description": "Colonne numérique"},
+                    "model": {"type": "string", "description": "Modèle"},
+                    "initial_window": {"type": "integer", "minimum": 1, "description": "Taille fenêtre initiale"},
+                    "horizon": {"type": "integer", "minimum": 1, "description": "Horizon de prévision"},
+                    "step": {"type": "integer", "minimum": 1, "description": "Pas de glissement"},
+                    "model_params": {"type": "object", "description": "Paramètres du modèle"}
+                },
+                "required": ["time", "value", "model", "initial_window", "horizon", "step"]
+            }
+        }
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1008,6 +1055,8 @@ _TOOLS_REQUIRING_DF = [
     "run_garch",
     "run_local_level_model",
     "run_unobserved_components",
+    "run_forecast_series",
+    "run_backtest",
 ]
 
 
@@ -1411,6 +1460,34 @@ def execute_tool(
             level=arguments.get("level", "local level"),
             trend=arguments.get("trend", False),
             seasonal=arguments.get("seasonal"),
+        )
+
+    if name == "run_forecast_series":
+        from app.timeseries.forecast import forecast_series
+
+        return forecast_series(
+            {
+                "df": df,
+                "time": arguments["time"],
+                "value": arguments["value"],
+                "model": arguments.get("model", "arima"),
+                "model_params": arguments.get("model_params"),
+            },
+            horizon=arguments.get("horizon", 12),
+        )
+
+    if name == "run_backtest":
+        from app.timeseries.forecast import run_backtest
+
+        return run_backtest(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            model=arguments["model"],
+            initial_window=arguments["initial_window"],
+            horizon=arguments["horizon"],
+            step=arguments["step"],
+            model_params=arguments.get("model_params"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

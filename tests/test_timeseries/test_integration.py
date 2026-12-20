@@ -17,6 +17,7 @@ from app.results.models import AnalysisResult
 from app.statistics.registry import get_method, list_methods
 from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
+from app.timeseries.forecast import forecast_series, run_backtest
 from app.timeseries.garch import run_garch
 from app.timeseries.statespace import run_local_level_model, run_unobserved_components
 from app.timeseries.stationarity import (
@@ -40,6 +41,8 @@ TIMESERIES_METHOD_IDS = {
     "garch",
     "local_level_model",
     "unobserved_components",
+    "forecast_series",
+    "backtest_series",
 }
 TIMESERIES_TOOL_NAMES = {
     "run_stl_decomposition",
@@ -54,6 +57,8 @@ TIMESERIES_TOOL_NAMES = {
     "run_garch",
     "run_local_level_model",
     "run_unobserved_components",
+    "run_forecast_series",
+    "run_backtest",
 }
 
 
@@ -223,6 +228,22 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
             "level": "local level",
             "trend": False,
             "seasonal": None,
+        },
+        "forecast_series": {
+            "time": "date",
+            "value": "value",
+            "model": "arima",
+            "horizon": 3,
+            "model_params": {"order": [1, 0, 0]},
+        },
+        "backtest_series": {
+            "time": "date",
+            "value": "value",
+            "model": "arima",
+            "initial_window": 24,
+            "horizon": 3,
+            "step": 3,
+            "model_params": {"order": [1, 0, 0]},
         },
     }
     for method_id, params in params_by_method.items():
@@ -410,6 +431,22 @@ def test_timeseries_tools_exposed_and_dispatched(
     assert isinstance(uc_result, AnalysisResult)
     assert uc_result.method == "unobserved_components"
 
+    fc_result = execute_tool(
+        "run_forecast_series",
+        {"time": "date", "value": "value", "model": "local_level_model", "horizon": 3},
+        df=ts_df,
+    )
+    assert isinstance(fc_result, AnalysisResult)
+    assert fc_result.method == "forecast_series"
+
+    bt_result = execute_tool(
+        "run_backtest",
+        {"time": "date", "value": "value", "model": "local_level_model", "initial_window": 24, "horizon": 2, "step": 2},
+        df=ts_df,
+    )
+    assert isinstance(bt_result, AnalysisResult)
+    assert bt_result.method == "backtest_series"
+
     with pytest.raises(ValueError, match="DataFrame"):
         execute_tool(
             "run_stl_decomposition",
@@ -456,6 +493,8 @@ def test_timeseries_tools_exposed_and_dispatched(
         ("run_garch", {"time": "date", "value": "value", "p": 1, "q": 1}),
         ("run_local_level_model", {"time": "date", "value": "value"}),
         ("run_unobserved_components", {"time": "date", "value": "value"}),
+        ("run_forecast_series", {"time": "date", "value": "value"}),
+        ("run_backtest", {"time": "date", "value": "value", "model": "local_level_model", "initial_window": 24, "horizon": 2, "step": 2}),
     ]:
         with pytest.raises(ValueError, match="DataFrame"):
             execute_tool(tool_name, arguments, df=None)
@@ -476,6 +515,8 @@ def test_timeseries_tools_exposed_and_dispatched(
         "garch",
         "local_level_model",
         "unobserved_components",
+        "forecast_series",
+        "backtest_series",
     ],
 )
 def test_generated_timeseries_code_runs_standalone(
@@ -539,6 +580,14 @@ def test_generated_timeseries_code_runs_standalone(
         result = run_unobserved_components(ts_df, "date", "value", level="local level", trend=False, seasonal=None)
         source_df = ts_df
         expected_token = "Modèle d'espace d'état ajusté"
+    elif case_id == "forecast_series":
+        result = forecast_series({"df": ts_df, "time": "date", "value": "value", "model": "local_level_model"}, horizon=3)
+        source_df = ts_df
+        expected_token = "Prévision générée"
+    elif case_id == "backtest_series":
+        result = run_backtest(ts_df, "date", "value", model="local_level_model", initial_window=24, horizon=2, step=2)
+        source_df = ts_df
+        expected_token = "Backtesting"
     else:
         result = run_arima(ts_df, "date", "value", order=(1, 1, 0))
         source_df = ts_df

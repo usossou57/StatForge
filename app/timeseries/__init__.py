@@ -3,4 +3,4 @@
 from __future__ import annotations
 
 # Les modules s'enregistrent automatiquement au chargement
-from . import arima, decomposition, garch, statespace, stationarity, var  # noqa: F401
+from . import arima, decomposition, forecast, garch, statespace, stationarity, var  # noqa: F401
