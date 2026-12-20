@@ -84,6 +84,9 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "run_iv_2sls" in tool_names
     assert "run_iv_liml" in tool_names
     assert "run_iv_gmm" in tool_names
+    assert "run_tobit" in tool_names
+    assert "run_heckman" in tool_names
+    assert "run_dynamic_panel_gmm" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:

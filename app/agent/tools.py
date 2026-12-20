@@ -1131,6 +1131,63 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             }
         }
     },
+    # ── Modèles R (Phase 22 T22.10) ──────────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_tobit",
+            "description": "Modèle Tobit (censuré) via R (AER::tobit). engine=r.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "left": {"type": "number", "default": 0.0},
+                    "right": {"type": ["number", "null"], "default": None}
+                },
+                "required": ["outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_heckman",
+            "description": "Modèle de sélection de Heckman via R (sampleSelection::heckit). engine=r.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "selection_outcome": {"type": "string"},
+                    "selection_predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "outcome": {"type": "string"},
+                    "outcome_predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "method": {"type": "string", "default": "2step"}
+                },
+                "required": ["selection_outcome", "selection_predictors", "outcome", "outcome_predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_dynamic_panel_gmm",
+            "description": "Panel dynamique GMM (Arellano-Bond) via R (plm::pgmm). engine=r.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}},
+                    "lags": {"type": "integer", "default": 1},
+                    "transformation": {"type": "string", "default": "d"},
+                    "model": {"type": "string", "default": "twosteps"},
+                    "effect": {"type": "string", "default": "individual"}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1197,6 +1254,9 @@ _TOOLS_REQUIRING_DF = [
     "run_iv_2sls",
     "run_iv_liml",
     "run_iv_gmm",
+    "run_tobit",
+    "run_heckman",
+    "run_dynamic_panel_gmm",
 ]
 
 
@@ -1714,6 +1774,41 @@ def execute_tool(
             exogenous=arguments.get("exogenous"),
             cov_type=arguments.get("cov_type", "robust"),
             add_constant=bool(arguments.get("add_constant", True)),
+        )
+
+    if name == "run_tobit":
+        from app.econometrics.r_models import run_tobit
+        return run_tobit(
+            df=df,
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            left=float(arguments.get("left", 0.0)),
+            right=arguments.get("right"),
+        )
+
+    if name == "run_heckman":
+        from app.econometrics.r_models import run_heckman
+        return run_heckman(
+            df=df,
+            selection_outcome=arguments["selection_outcome"],
+            selection_predictors=arguments["selection_predictors"],
+            outcome=arguments["outcome"],
+            outcome_predictors=arguments["outcome_predictors"],
+            method=arguments.get("method", "2step"),
+        )
+
+    if name == "run_dynamic_panel_gmm":
+        from app.econometrics.r_models import run_dynamic_panel_gmm
+        return run_dynamic_panel_gmm(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments.get("predictors", []),
+            lags=int(arguments.get("lags", 1)),
+            transformation=arguments.get("transformation", "d"),
+            model=arguments.get("model", "twosteps"),
+            effect=arguments.get("effect", "individual"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
