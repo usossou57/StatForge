@@ -1,4 +1,4 @@
-"""Validation croisée des méthodes de séries temporelles contre R (Phase 22 T22.1).
+"""Validation croisée des méthodes de séries temporelles contre R (Phase 22).
 
 Les références R sont stockées dans ``tests/benchmarks/<method_id>.json`` et
 produites par les scripts ``tests/benchmarks/<method_id>.R`` (V2 §6.3 et §7.5).
@@ -18,12 +18,26 @@ import pytest
 
 from app.statistics.registry import get_method
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
+from app.timeseries.stationarity import (
+    run_adf_test,
+    run_cointegration_test,
+    run_granger_causality,
+    run_kpss_test,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK_DIR = PROJECT_ROOT / "tests" / "benchmarks"
 DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_demo.csv"
+MULTIVARIATE_DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_multivariate.csv"
 
-METHOD_IDS = ["stl_decomposition", "holt_winters"]
+METHOD_IDS = [
+    "stl_decomposition",
+    "holt_winters",
+    "adf_test",
+    "kpss_test",
+    "cointegration_test",
+    "granger_causality",
+]
 
 
 def _load_benchmark(method_id: str) -> dict[str, Any]:
@@ -41,6 +55,13 @@ def _assert_close(actual: float, expected: float, rtol: float, label: str) -> No
 @pytest.fixture(scope="module")
 def r_dataset() -> pd.DataFrame:
     df = pd.read_csv(DATA_PATH)
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+@pytest.fixture(scope="module")
+def r_multivariate_dataset() -> pd.DataFrame:
+    df = pd.read_csv(MULTIVARIATE_DATA_PATH)
     df["date"] = pd.to_datetime(df["date"])
     return df
 
@@ -126,3 +147,168 @@ def test_holt_winters_matches_r(r_dataset: pd.DataFrame) -> None:
         rtol=rtol,
         atol=1e-12,
     )
+
+
+def test_adf_test_matches_r(r_multivariate_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("adf_test")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+    autolag = None if params["autolag"] == "none" else params["autolag"]
+
+    result = run_adf_test(
+        r_multivariate_dataset,
+        params["time"],
+        params["value"],
+        regression=params["regression"],
+        maxlag=params["maxlag"],
+        autolag=autolag,
+    )
+    _assert_close(
+        result.estimates["statistic"],
+        expected["statistic"],
+        rtol,
+        "statistique ADF",
+    )
+    assert result.estimates["n_lags"] == expected["lag_order"]
+
+    # Les p-values diffèrent (table finie de tseries vs surface de MacKinnon
+    # dans statsmodels) : on vérifie uniquement l'accord de la décision à 5 %.
+    r_rejects = expected["decision_r_5pct"] == "reject_unit_root"
+    assert (result.estimates["p_value"] < 0.05) == r_rejects
+    has_non_stationary = any(
+        finding.code == "NON_STATIONARY_SERIES"
+        for finding in result.diagnostics
+    )
+    assert has_non_stationary == (not r_rejects)
+
+
+def test_kpss_test_matches_r(r_multivariate_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("kpss_test")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_kpss_test(
+        r_multivariate_dataset,
+        params["time"],
+        params["value"],
+        regression=params["regression"],
+        nlags=params["nlags"],
+    )
+    _assert_close(
+        result.estimates["statistic"],
+        expected["statistic"],
+        rtol,
+        "statistique KPSS",
+    )
+    _assert_close(
+        result.estimates["p_value"],
+        expected["p_value"],
+        rtol,
+        "p-value KPSS",
+    )
+    assert result.estimates["n_lags"] == expected["lag_order"]
+    has_non_stationary = any(
+        finding.code == "NON_STATIONARY_SERIES"
+        for finding in result.diagnostics
+    )
+    assert has_non_stationary == (expected["decision_r_5pct"] == "reject_stationarity")
+
+
+def test_cointegration_test_matches_r(
+    r_multivariate_dataset: pd.DataFrame,
+) -> None:
+    reference = _load_benchmark("cointegration_test")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    johansen_params = params["johansen"]
+    johansen_result = run_cointegration_test(
+        r_multivariate_dataset,
+        johansen_params["time"],
+        johansen_params["variables"],
+        method=johansen_params["method"],
+        trend=johansen_params["trend"],
+        k_ar_diff=johansen_params["k_ar_diff"],
+    )
+    rows = johansen_result.model_metrics["tables"]["johansen"]
+    trace_actual = [row["trace_statistic"] for row in rows]
+    eigen_actual = [row["max_eigen_statistic"] for row in rows]
+    np.testing.assert_allclose(
+        trace_actual,
+        expected["johansen"]["trace_statistic"],
+        rtol=rtol,
+        atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        eigen_actual,
+        expected["johansen"]["max_eigen_statistic"],
+        rtol=rtol,
+        atol=1e-12,
+    )
+    assert (
+        johansen_result.estimates["cointegration_rank"]
+        == expected["johansen"]["cointegration_rank"]
+    )
+    # Les valeurs critiques proviennent de tables différentes (MacKinnon et
+    # al. 1996 côté statsmodels, Osterwald-Lenum 1992 côté urca) : elles sont
+    # stockées pour documentation et ne sont pas comparées numériquement.
+    assert "johansen_trace_10_5_1" in reference["r_critical_values_documentation"]
+    assert "johansen_eigen_10_5_1" in reference["r_critical_values_documentation"]
+
+    eg_params = params["engle_granger"]
+    eg_autolag = None if eg_params["autolag"] == "none" else eg_params["autolag"]
+    eg_result = run_cointegration_test(
+        r_multivariate_dataset,
+        eg_params["time"],
+        eg_params["variables"],
+        method=eg_params["method"],
+        trend=eg_params["trend"],
+        maxlag=eg_params["maxlag"],
+        autolag=eg_autolag,
+    )
+    _assert_close(
+        eg_result.estimates["statistic"],
+        expected["engle_granger"]["statistic"],
+        rtol,
+        "statistique Engle-Granger",
+    )
+    # La p-value EG de statsmodels repose sur MacKinnon (1994, 2010) ; urca ne
+    # fournit pas de p-value de cointégration pour ce test.
+    assert eg_result.estimates["p_value"] < 0.05
+    assert eg_result.diagnostics == []
+
+
+def test_granger_causality_matches_r(
+    r_multivariate_dataset: pd.DataFrame,
+) -> None:
+    reference = _load_benchmark("granger_causality")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_granger_causality(
+        r_multivariate_dataset,
+        params["time"],
+        params["cause"],
+        params["effect"],
+        max_lag=params["max_lag"],
+    )
+    rows = result.model_metrics["tables"]["granger_tests"]
+    assert len(rows) == params["max_lag"]
+    for row in rows:
+        key = f"lag_{row['lag']}"
+        _assert_close(
+            row["f_statistic"],
+            expected[key]["f_statistic"],
+            rtol,
+            f"statistique F de Granger ({key})",
+        )
+        _assert_close(
+            row["p_value"],
+            expected[key]["p_value"],
+            rtol,
+            f"p-value de Granger ({key})",
+        )

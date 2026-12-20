@@ -3,4 +3,4 @@
 from __future__ import annotations
 
 # Les modules s'enregistrent automatiquement au chargement
-from . import decomposition  # noqa: F401
+from . import decomposition, stationarity  # noqa: F401

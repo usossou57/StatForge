@@ -1,4 +1,4 @@
-"""Intégration de la Phase 22 (T22.1) : registre, outils et codegen."""
+"""Intégration de la Phase 22 (T22.1 et T22.2) : registre, outils et codegen."""
 
 from __future__ import annotations
 
@@ -16,9 +16,29 @@ from app.results.codegen import generate_reproducible_code, list_codegen_methods
 from app.results.models import AnalysisResult
 from app.statistics.registry import get_method, list_methods
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
+from app.timeseries.stationarity import (
+    run_adf_test,
+    run_cointegration_test,
+    run_granger_causality,
+    run_kpss_test,
+)
 
-TIMESERIES_METHOD_IDS = {"stl_decomposition", "holt_winters"}
-TIMESERIES_TOOL_NAMES = {"run_stl_decomposition", "run_holt_winters"}
+TIMESERIES_METHOD_IDS = {
+    "stl_decomposition",
+    "holt_winters",
+    "adf_test",
+    "kpss_test",
+    "cointegration_test",
+    "granger_causality",
+}
+TIMESERIES_TOOL_NAMES = {
+    "run_stl_decomposition",
+    "run_holt_winters",
+    "run_adf_test",
+    "run_kpss_test",
+    "run_cointegration_test",
+    "run_granger_causality",
+}
 
 
 def _make_series_df() -> pd.DataFrame:
@@ -36,9 +56,45 @@ def _make_series_df() -> pd.DataFrame:
     return pd.DataFrame({"date": index, "value": values})
 
 
+def _make_multivariate_df() -> pd.DataFrame:
+    rng = np.random.default_rng(20241220)
+    n = 120
+    t = np.arange(n, dtype=float)
+    index = pd.date_range("2010-01-01", periods=n, freq="MS")
+    rw = np.cumsum(rng.normal(0.05, 1.0, n))
+    x = np.cumsum(rng.normal(0.02, 1.0, n))
+    noise = np.zeros(n)
+    noise[1:] = 0.4 * rng.normal(size=n - 1)
+    y = 2.0 * x + noise
+    cause = np.zeros(n)
+    effect = np.zeros(n)
+    for position in range(1, n):
+        cause[position] = 0.7 * cause[position - 1] + rng.normal()
+        effect[position] = (
+            0.5 * effect[position - 1] + 0.8 * cause[position - 1] + rng.normal()
+        )
+    return pd.DataFrame(
+        {
+            "date": index,
+            "rw": rw,
+            "x": x,
+            "y": y,
+            "cause": cause,
+            "effect": effect,
+            "stationary": np.sin(2.0 * np.pi * t / 12.0)
+            + 0.2 * rng.normal(size=n),
+        }
+    )
+
+
 @pytest.fixture(scope="module")
 def ts_df() -> pd.DataFrame:
     return _make_series_df()
+
+
+@pytest.fixture(scope="module")
+def ts_multi_df() -> pd.DataFrame:
+    return _make_multivariate_df()
 
 
 def test_registry_lists_timeseries_methods() -> None:
@@ -53,6 +109,10 @@ def test_registry_lists_timeseries_methods() -> None:
     assert methods["stl_decomposition"].r_reference == "stats::stl"
     assert "forecast::hw" in methods["holt_winters"].r_reference
     assert "stats::HoltWinters" in methods["holt_winters"].r_reference
+    assert methods["adf_test"].r_reference == "tseries::adf.test"
+    assert methods["kpss_test"].r_reference == "tseries::kpss.test"
+    assert methods["cointegration_test"].r_reference == "urca::ca.jo"
+    assert methods["granger_causality"].r_reference == "lmtest::grangertest"
 
 
 def test_codegen_registry_covers_timeseries_methods() -> None:
@@ -68,14 +128,55 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
             "trend": "add",
             "seasonal": "add",
         },
+        "adf_test": {
+            "time": "date",
+            "value": "rw",
+            "regression": "ct",
+            "maxlag": 4,
+            "autolag": None,
+        },
+        "kpss_test": {
+            "time": "date",
+            "value": "rw",
+            "regression": "c",
+            "nlags": 4,
+        },
+        "cointegration_test": {
+            "time": "date",
+            "variables": ["y", "x"],
+            "method": "engle_granger",
+            "trend": "c",
+            "maxlag": 4,
+            "autolag": None,
+        },
+        "granger_causality": {
+            "time": "date",
+            "cause": "cause",
+            "effect": "effect",
+            "max_lag": 2,
+        },
     }
     for method_id, params in params_by_method.items():
         code = generate_reproducible_code(method_id, params)
         assert isinstance(code, str) and code.strip()
         compile(code, f"<{method_id}>", "exec")
 
+    johansen_code = generate_reproducible_code(
+        "cointegration_test",
+        {
+            "time": "date",
+            "variables": ["y", "x", "rw"],
+            "method": "johansen",
+            "trend": "c",
+            "k_ar_diff": 1,
+        },
+    )
+    compile(johansen_code, "<cointegration_test_johansen>", "exec")
 
-def test_timeseries_tools_exposed_and_dispatched(ts_df: pd.DataFrame) -> None:
+
+def test_timeseries_tools_exposed_and_dispatched(
+    ts_df: pd.DataFrame, ts_multi_df: pd.DataFrame
+) -> None:
     tool_names = {schema["function"]["name"] for schema in TOOL_SCHEMAS}
     assert TIMESERIES_TOOL_NAMES <= tool_names
 
@@ -101,6 +202,45 @@ def test_timeseries_tools_exposed_and_dispatched(ts_df: pd.DataFrame) -> None:
     assert isinstance(hw_result, AnalysisResult)
     assert hw_result.method == "holt_winters"
 
+    adf_result = execute_tool(
+        "run_adf_test",
+        {"time": "date", "value": "rw", "regression": "ct", "maxlag": 4, "autolag": None},
+        df=ts_multi_df,
+    )
+    assert isinstance(adf_result, AnalysisResult)
+    assert adf_result.method == "adf_test"
+
+    kpss_result = execute_tool(
+        "run_kpss_test",
+        {"time": "date", "value": "rw", "regression": "c", "nlags": 4},
+        df=ts_multi_df,
+    )
+    assert isinstance(kpss_result, AnalysisResult)
+    assert kpss_result.method == "kpss_test"
+
+    coint_result = execute_tool(
+        "run_cointegration_test",
+        {
+            "time": "date",
+            "variables": ["y", "x"],
+            "method": "engle_granger",
+            "trend": "c",
+            "maxlag": 4,
+            "autolag": None,
+        },
+        df=ts_multi_df,
+    )
+    assert isinstance(coint_result, AnalysisResult)
+    assert coint_result.method == "cointegration_test"
+
+    granger_result = execute_tool(
+        "run_granger_causality",
+        {"time": "date", "cause": "cause", "effect": "effect", "max_lag": 2},
+        df=ts_multi_df,
+    )
+    assert isinstance(granger_result, AnalysisResult)
+    assert granger_result.method == "granger_causality"
+
     with pytest.raises(ValueError, match="DataFrame"):
         execute_tool(
             "run_stl_decomposition",
@@ -119,22 +259,79 @@ def test_timeseries_tools_exposed_and_dispatched(ts_df: pd.DataFrame) -> None:
             },
             df=None,
         )
+    for tool_name, arguments in [
+        ("run_adf_test", {"time": "date", "value": "rw"}),
+        ("run_kpss_test", {"time": "date", "value": "rw"}),
+        (
+            "run_cointegration_test",
+            {"time": "date", "variables": ["y", "x"]},
+        ),
+        (
+            "run_granger_causality",
+            {"time": "date", "cause": "cause", "effect": "effect", "max_lag": 1},
+        ),
+    ]:
+        with pytest.raises(ValueError, match="DataFrame"):
+            execute_tool(tool_name, arguments, df=None)
 
 
-@pytest.mark.parametrize("case_id", ["stl_decomposition", "holt_winters"])
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "stl_decomposition",
+        "holt_winters",
+        "adf_test",
+        "kpss_test",
+        "cointegration_test",
+        "granger_causality",
+    ],
+)
 def test_generated_timeseries_code_runs_standalone(
-    ts_df: pd.DataFrame, case_id: str
+    ts_df: pd.DataFrame,
+    ts_multi_df: pd.DataFrame,
+    case_id: str,
 ) -> None:
     if case_id == "stl_decomposition":
         result = run_stl_decomposition(ts_df, "date", "value", 12)
-    else:
+        source_df = ts_df
+        expected_token = "trend"
+    elif case_id == "holt_winters":
         result = run_holt_winters(ts_df, "date", "value", 12, "add", "add")
+        source_df = ts_df
+        expected_token = "trend"
+    elif case_id == "adf_test":
+        result = run_adf_test(ts_multi_df, "date", "rw", regression="ct", maxlag=4, autolag=None)
+        source_df = ts_multi_df
+        expected_token = "ADF"
+    elif case_id == "kpss_test":
+        result = run_kpss_test(ts_multi_df, "date", "rw", regression="c", nlags=4)
+        source_df = ts_multi_df
+        expected_token = "KPSS"
+    elif case_id == "cointegration_test":
+        result = run_cointegration_test(
+            ts_multi_df,
+            "date",
+            ["y", "x"],
+            method="engle_granger",
+            trend="c",
+            maxlag=4,
+            autolag=None,
+        )
+        source_df = ts_multi_df
+        expected_token = "Engle-Granger"
+    else:
+        result = run_granger_causality(
+            ts_multi_df, "date", "cause", "effect", max_lag=2
+        )
+        source_df = ts_multi_df
+        expected_token = "Lag 1"
+
     code = result.generated_code
     assert code.strip()
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
-        ts_df.to_csv(tmp / "donnees.csv", index=False)
+        source_df.to_csv(tmp / "donnees.csv", index=False)
         completed = subprocess.run(
             [sys.executable, "-c", code],
             cwd=tmp,
@@ -148,4 +345,4 @@ def test_generated_timeseries_code_runs_standalone(
         f"stdout: {completed.stdout[-2000:]}\n"
         f"stderr: {completed.stderr[-2000:]}"
     )
-    assert "trend" in completed.stdout
+    assert expected_token in completed.stdout

@@ -4,10 +4,15 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from app.diagnostics.checks_timeseries import (
+    check_cointegration,
     check_exponential_smoothing_convergence,
+    check_stationarity,
 )
 from app.diagnostics.models import Severity
+from app.errors import InvalidMethodInputError
 
 
 def test_convergence_diagnostic_silent_when_converged() -> None:
@@ -44,3 +49,160 @@ def test_convergence_diagnostic_with_non_dict_retvals_failed() -> None:
     assert len(findings) == 1
     assert findings[0].code == "NONCONVERGENCE"
     assert findings[0].severity == Severity.CERTAIN_ISSUE
+
+
+# ============================================================================
+# T22.2 — NON_STATIONARY_SERIES
+# ============================================================================
+
+
+def test_stationarity_adf_non_stationary_triggers_finding() -> None:
+    findings = check_stationarity(
+        p_value=0.42,
+        test="adf",
+        null_hypothesis="unit_root",
+        variable="serie",
+    )
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "NON_STATIONARY_SERIES"
+    assert finding.severity == Severity.PROBABLE_ISSUE
+    assert finding.details["test"] == "adf"
+    assert finding.details["p_value"] == 0.42
+    assert finding.details["alpha"] == 0.05
+    assert finding.details["null_hypothesis"] == "unit_root"
+    assert finding.details["variable"] == "serie"
+
+
+def test_stationarity_adf_stationary_returns_no_finding() -> None:
+    assert (
+        check_stationarity(
+            p_value=0.01,
+            test="adf",
+            null_hypothesis="unit_root",
+            variable="serie",
+        )
+        == []
+    )
+
+
+def test_stationarity_kpss_rejects_stationarity() -> None:
+    findings = check_stationarity(
+        p_value=0.01,
+        test="kpss",
+        null_hypothesis="stationarity",
+        variable="serie",
+        extra_details={"statistic": 1.15},
+    )
+    assert len(findings) == 1
+    assert findings[0].code == "NON_STATIONARY_SERIES"
+    assert findings[0].details["null_hypothesis"] == "stationarity"
+    assert findings[0].details["statistic"] == 1.15
+
+
+def test_stationarity_kpss_stationary_returns_no_finding() -> None:
+    assert (
+        check_stationarity(
+            p_value=0.3,
+            test="kpss",
+            null_hypothesis="stationarity",
+        )
+        == []
+    )
+
+
+def test_stationarity_ignores_non_finite_p_value() -> None:
+    assert (
+        check_stationarity(
+            p_value=float("nan"),
+            test="adf",
+            null_hypothesis="unit_root",
+        )
+        == []
+    )
+    assert (
+        check_stationarity(
+            p_value=float("inf"),
+            test="kpss",
+            null_hypothesis="stationarity",
+        )
+        == []
+    )
+
+
+def test_stationarity_threshold_is_strict() -> None:
+    assert (
+        check_stationarity(
+            p_value=0.05,
+            test="adf",
+            null_hypothesis="unit_root",
+        )
+        != []
+    )
+    assert (
+        check_stationarity(
+            p_value=0.05,
+            test="kpss",
+            null_hypothesis="stationarity",
+        )
+        == []
+    )
+
+
+def test_stationarity_rejects_invalid_null_hypothesis() -> None:
+    with pytest.raises(InvalidMethodInputError, match="null_hypothesis"):
+        check_stationarity(0.2, "adf", "unknown")
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1.0, -0.1, 1.5])
+def test_stationarity_rejects_invalid_alpha(alpha: float) -> None:
+    with pytest.raises(InvalidMethodInputError, match="alpha"):
+        check_stationarity(0.2, "adf", "unit_root", alpha=alpha)
+
+
+def test_cointegration_engle_granger_no_cointegration_triggers_finding() -> None:
+    findings = check_cointegration(
+        method="engle_granger",
+        p_value=0.4,
+        n_variables=2,
+        variables=["y", "x"],
+    )
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "NON_STATIONARY_SERIES"
+    assert finding.severity == Severity.PROBABLE_ISSUE
+    assert finding.details["method"] == "engle_granger"
+    assert finding.details["p_value"] == 0.4
+    assert finding.details["variables"] == ["y", "x"]
+
+
+def test_cointegration_engle_granger_cointegration_returns_no_finding() -> None:
+    assert check_cointegration(method="engle_granger", p_value=0.01) == []
+
+
+def test_cointegration_johansen_null_rank_triggers_finding() -> None:
+    findings = check_cointegration(
+        method="johansen",
+        rank=0,
+        n_variables=3,
+        variables=["y", "x", "rw"],
+    )
+    assert len(findings) == 1
+    assert findings[0].code == "NON_STATIONARY_SERIES"
+    assert findings[0].details["rank"] == 0
+
+
+def test_cointegration_johansen_positive_rank_returns_no_finding() -> None:
+    assert check_cointegration(method="johansen", rank=1) == []
+
+
+def test_cointegration_rejects_invalid_method() -> None:
+    with pytest.raises(InvalidMethodInputError, match="method"):
+        check_cointegration(method="unknown", p_value=0.2)
+
+
+def test_cointegration_requires_expected_parameters() -> None:
+    with pytest.raises(InvalidMethodInputError, match="p-value"):
+        check_cointegration(method="engle_granger")
+    with pytest.raises(InvalidMethodInputError, match="rang"):
+        check_cointegration(method="johansen")

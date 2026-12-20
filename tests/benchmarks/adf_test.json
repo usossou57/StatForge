@@ -1,0 +1,22 @@
+{
+  "method_id": "adf_test",
+  "dataset": "tests/benchmarks/data/timeseries_multivariate.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "tseries::adf.test",
+  "r_script": "tests/benchmarks/adf_test.R",
+  "params": {
+    "time": "date",
+    "value": "rw",
+    "regression": "ct",
+    "maxlag": 4,
+    "autolag": "none"
+  },
+  "expected": {
+    "statistic": -1.9373281077976,
+    "lag_order": 4,
+    "p_value_r": 0.602601415790288,
+    "decision_r_5pct": "fail_to_reject_unit_root"
+  },
+  "rtol": 1e-06,
+  "tolerance_rationale": "La statistique ADF est calculée par la même régression auxiliaire (régression 'ct' : constante + tendance, k = trunc((n-1)^(1/3)) = 4 décalages, équivalent à statsmodels adfuller(regression='ct', maxlag=4, autolag=None)). Elle concorde à la précision flottante près, d'où rtol=1e-6 sur la statistique et le nombre de décalages. Les p-values diffèrent (R : 0.6026, statsmodels : 0.6351) car tseries::adf.test interpole une table finie de Dickey-Fuller selon la taille d'échantillon, tandis que statsmodels utilise la surface de réponse de MacKinnon (1994, 2010). Les deux concluent à la non-stationnarité (p > 0,05) ; la p-value n'est comparée que par sa décision au seuil 5 %, pas numériquement."
+}

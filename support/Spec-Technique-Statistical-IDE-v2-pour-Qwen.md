@@ -656,8 +656,8 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T21.5 | 21 — Survie et fiabilité | Fiabilité (Weibull, MTTF, B10) | app/survival/reliability.py | ✅ |
 | T21.6 | 21 — Survie et fiabilité | Frailty via R | app/r_bridge/scripts/frailty.R | ✅ |
 | T21.7 | 21 — Survie et fiabilité | Tests + validation contre R | tests/test_survival/ | ✅ |
-| T22.1 | 22 — Séries temporelles, panel | Décomposition et lissage exponentiel | app/timeseries/decomposition.py | ⬜ |
-| T22.2 | 22 — Séries temporelles, panel | Stationnarité, cointégration, causalité de Granger | app/timeseries/stationarity.py | ⬜ |
+| T22.1 | 22 — Séries temporelles, panel | Décomposition et lissage exponentiel | app/timeseries/decomposition.py | ✅ |
+| T22.2 | 22 — Séries temporelles, panel | Stationnarité, cointégration, causalité de Granger | app/timeseries/stationarity.py | ✅ |
 | T22.3 | 22 — Séries temporelles, panel | ARIMA / SARIMA / SARIMAX | app/timeseries/arima.py | ⬜ |
 | T22.4 | 22 — Séries temporelles, panel | VAR / VECM | app/timeseries/var.py | ⬜ |
 | T22.5 | 22 — Séries temporelles, panel | GARCH / ARCH | app/timeseries/garch.py | ⬜ |

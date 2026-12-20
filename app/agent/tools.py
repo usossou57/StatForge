@@ -508,6 +508,177 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_adf_test",
+            "description": (
+                "Test de racine unitaire d'Augmented Dickey-Fuller via "
+                "statsmodels.tsa.stattools.adfuller. H0 : racine unitaire "
+                "(non-stationnarité). Produit NON_STATIONARY_SERIES si H0 "
+                "n'est pas rejetée. La colonne temporelle doit être datetime "
+                "avec une fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "regression": {
+                        "type": "string",
+                        "enum": ["c", "ct", "ctt", "n"],
+                        "description": (
+                            "Spécification déterministe : 'c' (constante), "
+                            "'ct' (constante + tendance), 'ctt' ou 'n'"
+                        ),
+                    },
+                    "maxlag": {
+                        "type": ["integer", "null"],
+                        "description": "Décalages maximaux (None = défaut)",
+                    },
+                    "autolag": {
+                        "type": ["string", "null"],
+                        "enum": ["AIC", "BIC", "t-stat", None],
+                        "description": "Critère de sélection des décalages",
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_kpss_test",
+            "description": (
+                "Test de stationnarité KPSS via "
+                "statsmodels.tsa.stattools.kpss. H0 : stationnarité. Produit "
+                "NON_STATIONARY_SERIES si H0 est rejetée. La colonne "
+                "temporelle doit être datetime avec une fréquence régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "regression": {
+                        "type": "string",
+                        "enum": ["c", "ct"],
+                        "description": (
+                            "'c' (stationnarité au niveau) ou 'ct' "
+                            "(stationnarité autour d'une tendance)"
+                        ),
+                    },
+                    "nlags": {
+                        "type": ["string", "integer"],
+                        "description": (
+                            "Décalages de Newey-West : 'auto', 'legacy' ou "
+                            "entier >= 1"
+                        ),
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_cointegration_test",
+            "description": (
+                "Test de cointégration d'Engle-Granger (bivarié) ou de "
+                "Johansen (multivarié) via statsmodels. Production de "
+                "NON_STATIONARY_SERIES en l'absence de cointégration. Les "
+                "séries partagent une colonne temporelle datetime régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Noms des variables numériques à tester",
+                    },
+                    "method": {
+                        "type": "string",
+                        "enum": ["auto", "engle_granger", "johansen"],
+                        "description": "Méthode de cointégration",
+                    },
+                    "trend": {
+                        "type": "string",
+                        "enum": ["n", "c", "ct", "ctt"],
+                        "description": "Spécification déterministe",
+                    },
+                    "maxlag": {
+                        "type": ["integer", "null"],
+                        "description": "Décalages maximaux (Engle-Granger)",
+                    },
+                    "autolag": {
+                        "type": ["string", "null"],
+                        "enum": ["aic", "bic", "t-stat", None],
+                        "description": "Critère de sélection (Engle-Granger)",
+                    },
+                    "k_ar_diff": {
+                        "type": "integer",
+                        "description": "Décalages en différences (Johansen, >= 0)",
+                    },
+                },
+                "required": ["time", "variables"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_granger_causality",
+            "description": (
+                "Test de causalité de Granger de cause vers effect via "
+                "statsmodels.tsa.stattools.grangercausalitytests. Rappelle "
+                "que la causalité de Granger est prédictive et ne démontre "
+                "pas une causalité au sens causal."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "cause": {
+                        "type": "string",
+                        "description": "Variable candidate cause",
+                    },
+                    "effect": {
+                        "type": "string",
+                        "description": "Variable candidate effet",
+                    },
+                    "max_lag": {
+                        "type": "integer",
+                        "description": "Décalage maximal testé (entier >= 1)",
+                    },
+                },
+                "required": ["time", "cause", "effect", "max_lag"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -555,6 +726,10 @@ _TOOLS_REQUIRING_DF = [
     "run_cox_frailty",
     "run_stl_decomposition",
     "run_holt_winters",
+    "run_adf_test",
+    "run_kpss_test",
+    "run_cointegration_test",
+    "run_granger_causality",
 ]
 
 
@@ -843,6 +1018,54 @@ def execute_tool(
             seasonal_periods=arguments.get("seasonal_periods"),
             trend=arguments.get("trend", "add"),
             seasonal=arguments.get("seasonal", "add"),
+        )
+
+    if name == "run_adf_test":
+        from app.timeseries.stationarity import run_adf_test
+
+        return run_adf_test(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            regression=arguments.get("regression", "c"),
+            maxlag=arguments.get("maxlag"),
+            autolag=arguments.get("autolag", "AIC"),
+        )
+
+    if name == "run_kpss_test":
+        from app.timeseries.stationarity import run_kpss_test
+
+        return run_kpss_test(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            regression=arguments.get("regression", "c"),
+            nlags=arguments.get("nlags", "auto"),
+        )
+
+    if name == "run_cointegration_test":
+        from app.timeseries.stationarity import run_cointegration_test
+
+        return run_cointegration_test(
+            df=df,
+            time=arguments["time"],
+            variables=arguments["variables"],
+            method=arguments.get("method", "auto"),
+            trend=arguments.get("trend", "c"),
+            maxlag=arguments.get("maxlag"),
+            autolag=arguments.get("autolag", "aic"),
+            k_ar_diff=arguments.get("k_ar_diff", 1),
+        )
+
+    if name == "run_granger_causality":
+        from app.timeseries.stationarity import run_granger_causality
+
+        return run_granger_causality(
+            df=df,
+            time=arguments["time"],
+            cause=arguments["cause"],
+            effect=arguments["effect"],
+            max_lag=arguments["max_lag"],
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

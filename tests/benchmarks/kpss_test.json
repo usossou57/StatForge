@@ -1,0 +1,21 @@
+{
+  "method_id": "kpss_test",
+  "dataset": "tests/benchmarks/data/timeseries_multivariate.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "tseries::kpss.test",
+  "r_script": "tests/benchmarks/kpss_test.R",
+  "params": {
+    "time": "date",
+    "value": "rw",
+    "regression": "c",
+    "nlags": 4
+  },
+  "expected": {
+    "statistic": 1.15073533121415,
+    "lag_order": 4,
+    "p_value": 0.01,
+    "decision_r_5pct": "reject_stationarity"
+  },
+  "rtol": 1e-06,
+  "tolerance_rationale": "tseries::kpss.test(null='Level', lshort=TRUE) et statsmodels kpss(regression='c', nlags=4) calculent la même statistique KPSS avec la même correction de Newey-West (lissage de Bartlett, l = trunc(4*(n/100)^0.25) = 4) : statistique, nombre de décalages et p-value concordent à la précision flottante près (rtol=1e-6). Pour la série 'rw', la p-value est bornée à 0,01 dans les deux implémentations (hors table) ; ce bornage est signalé dans les warnings de statsmodels."
+}

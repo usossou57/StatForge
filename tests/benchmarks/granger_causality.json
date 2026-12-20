@@ -1,0 +1,25 @@
+{
+  "method_id": "granger_causality",
+  "dataset": "tests/benchmarks/data/timeseries_multivariate.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "lmtest::grangertest",
+  "r_script": "tests/benchmarks/granger_causality.R",
+  "params": {
+    "time": "date",
+    "cause": "cause",
+    "effect": "effect",
+    "max_lag": 2
+  },
+  "expected": {
+    "lag_1": {
+      "f_statistic": 90.3913224979769,
+      "p_value": 3.38777271597094e-16
+    },
+    "lag_2": {
+      "f_statistic": 47.5146536533073,
+      "p_value": 1.05900133883871e-15
+    }
+  },
+  "rtol": 1e-06,
+  "tolerance_rationale": "lmtest::grangertest et statsmodels grangercausalitytests (ssr_ftest) estiment le même modèle VAR avec constante et calculent le même test F d'exclusion des retards de la cause ; les statistiques F et les p-values concordent à la précision flottante près (rtol=1e-6)."
+}
