@@ -18,6 +18,7 @@ from app.statistics.registry import get_method, list_methods
 from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
 from app.timeseries.garch import run_garch
+from app.timeseries.statespace import run_local_level_model, run_unobserved_components
 from app.timeseries.stationarity import (
     run_adf_test,
     run_cointegration_test,
@@ -37,6 +38,8 @@ TIMESERIES_METHOD_IDS = {
     "var",
     "vecm",
     "garch",
+    "local_level_model",
+    "unobserved_components",
 }
 TIMESERIES_TOOL_NAMES = {
     "run_stl_decomposition",
@@ -49,6 +52,8 @@ TIMESERIES_TOOL_NAMES = {
     "run_var",
     "run_vecm",
     "run_garch",
+    "run_local_level_model",
+    "run_unobserved_components",
 }
 
 
@@ -135,6 +140,11 @@ def test_registry_lists_timeseries_methods() -> None:
     assert methods["vecm"].reference_impl == "statsmodels.tsa.vector_ar.vecm.VECM"
     assert methods["garch"].r_reference == "rugarch::ugarchfit"
     assert methods["garch"].reference_impl == "arch.univariate.arch_model"
+    assert methods["local_level_model"].r_reference == "stats::StructTS"
+    assert (
+        methods["unobserved_components"].reference_impl
+        == "statsmodels.tsa.statespace.structural.UnobservedComponents"
+    )
 
 
 def test_codegen_registry_covers_timeseries_methods() -> None:
@@ -202,6 +212,17 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
             "q": 1,
             "mean": "Constant",
             "dist": "normal",
+        },
+        "local_level_model": {
+            "time": "date",
+            "value": "value",
+        },
+        "unobserved_components": {
+            "time": "date",
+            "value": "value",
+            "level": "local level",
+            "trend": False,
+            "seasonal": None,
         },
     }
     for method_id, params in params_by_method.items():
@@ -373,6 +394,22 @@ def test_timeseries_tools_exposed_and_dispatched(
     assert garch_result.method == "garch"
     assert garch_result.model_metrics["p"] == 1
 
+    ll_result = execute_tool(
+        "run_local_level_model",
+        {"time": "date", "value": "value"},
+        df=ts_df,
+    )
+    assert isinstance(ll_result, AnalysisResult)
+    assert ll_result.method == "local_level_model"
+
+    uc_result = execute_tool(
+        "run_unobserved_components",
+        {"time": "date", "value": "value", "level": "local level", "trend": False, "seasonal": None},
+        df=ts_df,
+    )
+    assert isinstance(uc_result, AnalysisResult)
+    assert uc_result.method == "unobserved_components"
+
     with pytest.raises(ValueError, match="DataFrame"):
         execute_tool(
             "run_stl_decomposition",
@@ -417,6 +454,8 @@ def test_timeseries_tools_exposed_and_dispatched(
             },
         ),
         ("run_garch", {"time": "date", "value": "value", "p": 1, "q": 1}),
+        ("run_local_level_model", {"time": "date", "value": "value"}),
+        ("run_unobserved_components", {"time": "date", "value": "value"}),
     ]:
         with pytest.raises(ValueError, match="DataFrame"):
             execute_tool(tool_name, arguments, df=None)
@@ -435,6 +474,8 @@ def test_timeseries_tools_exposed_and_dispatched(
         "var",
         "vecm",
         "garch",
+        "local_level_model",
+        "unobserved_components",
     ],
 )
 def test_generated_timeseries_code_runs_standalone(
@@ -490,6 +531,14 @@ def test_generated_timeseries_code_runs_standalone(
         result = run_garch(ts_df, "date", "value", p=1, q=1)
         source_df = ts_df
         expected_token = "Modèle GARCH ajusté"
+    elif case_id == "local_level_model":
+        result = run_local_level_model(ts_df, "date", "value")
+        source_df = ts_df
+        expected_token = "Modèle d'espace d'état ajusté"
+    elif case_id == "unobserved_components":
+        result = run_unobserved_components(ts_df, "date", "value", level="local level", trend=False, seasonal=None)
+        source_df = ts_df
+        expected_token = "Modèle d'espace d'état ajusté"
     else:
         result = run_arima(ts_df, "date", "value", order=(1, 1, 0))
         source_df = ts_df

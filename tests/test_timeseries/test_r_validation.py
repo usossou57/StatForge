@@ -20,6 +20,7 @@ from app.statistics.registry import get_method
 from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
 from app.timeseries.garch import run_garch
+from app.timeseries.statespace import run_local_level_model, run_unobserved_components
 from app.timeseries.stationarity import (
     run_adf_test,
     run_cointegration_test,
@@ -33,6 +34,7 @@ BENCHMARK_DIR = PROJECT_ROOT / "tests" / "benchmarks"
 DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_demo.csv"
 MULTIVARIATE_DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_multivariate.csv"
 GARCH_DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_garch.csv"
+STATESPACE_DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_statespace.csv"
 
 METHOD_IDS = [
     "stl_decomposition",
@@ -45,6 +47,8 @@ METHOD_IDS = [
     "var",
     "vecm",
     "garch",
+    "local_level_model",
+    "unobserved_components",
 ]
 
 
@@ -76,6 +80,13 @@ def r_multivariate_dataset() -> pd.DataFrame:
 @pytest.fixture(scope="module")
 def r_garch_dataset() -> pd.DataFrame:
     df = pd.read_csv(GARCH_DATA_PATH)
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+@pytest.fixture(scope="module")
+def r_statespace_dataset() -> pd.DataFrame:
+    df = pd.read_csv(STATESPACE_DATA_PATH)
     df["date"] = pd.to_datetime(df["date"])
     return df
 
@@ -719,3 +730,54 @@ def test_garch_matches_r(r_garch_dataset: pd.DataFrame) -> None:
     # robuste arch vs standard rugarch), non comparées numériquement.
     assert "standard_errors" in expected
     assert "p_values" in expected
+
+
+def test_local_level_model_matches_r(r_statespace_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("local_level_model")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_local_level_model(r_statespace_dataset, params["time"], params["value"])
+
+    for name, expected_value in expected["coefficients"].items():
+        assert name in result.estimates, f"local_level_model : {name} absent"
+        _assert_close(
+            result.estimates[name],
+            expected_value,
+            rtol,
+            f"local_level_model {name}",
+        )
+
+    # Log-vraisemblance R (StructTS) conservée à titre documentaire : conventions
+    # d'initialisation/diffuse likelihood différentes de statsmodels.
+    assert "loglik_r_structts" in expected
+    assert math.isfinite(result.model_metrics["log_likelihood"])
+
+
+def test_unobserved_components_matches_r(r_statespace_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("unobserved_components")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_unobserved_components(
+        r_statespace_dataset,
+        params["time"],
+        params["value"],
+        level=params["level"],
+        trend=params["trend"],
+        seasonal=params["seasonal"],
+    )
+
+    for name, expected_value in expected["coefficients"].items():
+        assert name in result.estimates, f"unobserved_components : {name} absent"
+        _assert_close(
+            result.estimates[name],
+            expected_value,
+            rtol,
+            f"unobserved_components {name}",
+        )
+
+    assert "loglik_r_structts" in expected
+    assert math.isfinite(result.model_metrics["log_likelihood"])

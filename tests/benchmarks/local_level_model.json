@@ -1,0 +1,20 @@
+{
+  "method_id": "local_level_model",
+  "dataset": "tests/benchmarks/data/timeseries_statespace.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "stats::StructTS",
+  "r_script": "tests/benchmarks/local_level_model.R",
+  "params": {
+    "time": "date",
+    "value": "value"
+  },
+  "expected": {
+    "coefficients": {
+      "sigma2.level": 0.203862125544965,
+      "sigma2.irregular": 0.366861132622781
+    },
+    "loglik_r_structts": -158.683505543013
+  },
+  "rtol": 0.001,
+  "tolerance_rationale": "stats::StructTS (type='level') est la référence R de base pour le modèle de niveau local. Les variances estimées (level/epsilon) sont comparées à rel=1e-3. La log-vraisemblance n'est pas comparée numériquement : StructTS et statsmodels utilisent des conventions d'initialisation/diffuse likelihood différentes (loglik R conservée à titre documentaire)."
+}

@@ -877,6 +877,80 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_local_level_model",
+            "description": (
+                "Modèle de niveau local (espace d'état, filtre de Kalman) via "
+                "statsmodels.tsa.statespace.structural.UnobservedComponents. "
+                "Le niveau latent suit une marche aléatoire. Retourne les "
+                "variances estimées, la log-vraisemblance, les valeurs ajustées "
+                "et le diagnostic Ljung-Box (AUTOCORRELATED_RESIDUALS). La colonne "
+                "temporelle doit être datetime avec fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_unobserved_components",
+            "description": (
+                "Modèle de composantes non observées (espace d'état, filtre de "
+                "Kalman) via statsmodels.tsa.statespace.structural.UnobservedComponents. "
+                "Permet de spécifier niveau, tendance et période saisonnière. "
+                "Retourne les paramètres estimés, la log-vraisemblance, les "
+                "valeurs ajustées et le diagnostic Ljung-Box (AUTOCORRELATED_RESIDUALS). "
+                "La colonne temporelle doit être datetime avec fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "level": {
+                        "type": ["string", "boolean"],
+                        "default": "local level",
+                        "description": (
+                            "Type de niveau (ex: 'local level', 'local linear trend', "
+                            "'random walk', true/false)"
+                        ),
+                    },
+                    "trend": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "Inclure une composante de tendance",
+                    },
+                    "seasonal": {
+                        "type": ["integer", "null"],
+                        "default": None,
+                        "description": "Période saisonnière (entier >= 2) ou null",
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -932,6 +1006,8 @@ _TOOLS_REQUIRING_DF = [
     "run_var",
     "run_vecm",
     "run_garch",
+    "run_local_level_model",
+    "run_unobserved_components",
 ]
 
 
@@ -1314,6 +1390,27 @@ def execute_tool(
             q=arguments.get("q", 1),
             mean=arguments.get("mean", "Constant"),
             dist=arguments.get("dist", "normal"),
+        )
+
+    if name == "run_local_level_model":
+        from app.timeseries.statespace import run_local_level_model
+
+        return run_local_level_model(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+        )
+
+    if name == "run_unobserved_components":
+        from app.timeseries.statespace import run_unobserved_components
+
+        return run_unobserved_components(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            level=arguments.get("level", "local level"),
+            trend=arguments.get("trend", False),
+            seasonal=arguments.get("seasonal"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
