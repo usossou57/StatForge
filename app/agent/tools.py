@@ -438,6 +438,76 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    # ── Séries temporelles (Phase 22) ────────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_stl_decomposition",
+            "description": (
+                "Décomposition STL d'une série temporelle (tendance, saisonnalité, "
+                "résidu) via statsmodels.tsa.seasonal.STL. La colonne temporelle doit "
+                "être datetime avec une fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "period": {
+                        "type": "integer",
+                        "description": "Période de saisonnalité (entier >= 2, défaut 12)",
+                    },
+                },
+                "required": ["time", "value", "period"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_holt_winters",
+            "description": (
+                "Lissage exponentiel de Holt-Winters via "
+                "statsmodels.tsa.holtwinters.ExponentialSmoothing. La colonne "
+                "temporelle doit être datetime avec une fréquence régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "seasonal_periods": {
+                        "type": ["integer", "null"],
+                        "description": "Période saisonnière (entier >= 2 si seasonal actif)",
+                    },
+                    "trend": {
+                        "type": ["string", "null"],
+                        "enum": ["add", "mul", None],
+                        "description": "Composante de tendance : None, 'add' ou 'mul'",
+                    },
+                    "seasonal": {
+                        "type": ["string", "null"],
+                        "enum": ["add", "mul", None],
+                        "description": "Composante saisonnière : None, 'add' ou 'mul'",
+                    },
+                },
+                "required": ["time", "value", "seasonal_periods", "trend", "seasonal"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -483,6 +553,8 @@ _TOOLS_REQUIRING_DF = [
     "run_cumulative_incidence",
     "run_weibull_reliability",
     "run_cox_frailty",
+    "run_stl_decomposition",
+    "run_holt_winters",
 ]
 
 
@@ -748,6 +820,29 @@ def execute_tool(
             predictors=arguments["predictors"],
             cluster=arguments["cluster"],
             entry=arguments.get("entry"),
+        )
+
+    # ── Séries temporelles (Phase 22) ────────────────────────────────
+    if name == "run_stl_decomposition":
+        from app.timeseries.decomposition import run_stl_decomposition
+
+        return run_stl_decomposition(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            period=arguments["period"],
+        )
+
+    if name == "run_holt_winters":
+        from app.timeseries.decomposition import run_holt_winters
+
+        return run_holt_winters(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            seasonal_periods=arguments.get("seasonal_periods"),
+            trend=arguments.get("trend", "add"),
+            seasonal=arguments.get("seasonal", "add"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

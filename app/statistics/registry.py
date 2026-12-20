@@ -290,7 +290,18 @@ def _import_survival_modules() -> None:
     import app.survival  # noqa: F401
 
 
+def _import_timeseries_modules() -> None:
+    """Charge les modules de séries temporelles (Phase 22).
+
+    Les imports optionnels (``statsmodels`` pour l'instant, puis extras
+    ``timeseries``/``arch``) sont réalisés paresseusement dans les fonctions
+    d'exécution afin de ne pas déclencher T18 au chargement du registre.
+    """
+    import app.timeseries  # noqa: F401
+
+
 # Initialisation automatique au premier import du module
 _register_v1_methods()
 _import_method_modules()
 _import_survival_modules()
+_import_timeseries_modules()
