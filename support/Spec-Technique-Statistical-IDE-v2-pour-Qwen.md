@@ -666,7 +666,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T22.8 | 22 — Séries temporelles, panel | Panel (effets fixes, aléatoires, Hausman) | app/econometrics/panel.py | ✅ |
 | T22.9 | 22 — Séries temporelles, panel | Variables instrumentales (2SLS, LIML, GMM) | app/econometrics/iv.py | ✅ |
 | T22.10 | 22 — Séries temporelles, panel | Tobit, Heckman, GMM dynamique via R (optionnel) | app/r_bridge/scripts/econometrics.R | ✅ |
-| T22.11 | 22 — Séries temporelles, panel | Tests + validation — **Jalon V2-beta (partie 1)** | tests/test_timeseries/ | ⬜ |
+| T22.11 | 22 — Séries temporelles, panel | Tests + validation — **Jalon V2-beta (partie 1)** | tests/test_timeseries/ | ✅ |
 | T23.1 | 23 — Enquêtes et méta-analyse | SurveyDesign + pont R avec données volumineuses | app/survey/design.py, app/r_bridge/bridge.py | ⬜ |
 | T23.2 | 23 — Enquêtes et méta-analyse | Estimations pondérées (moyennes, totaux, proportions, domaines) | app/survey/estimates.py | ⬜ |
 | T23.3 | 23 — Enquêtes et méta-analyse | Modèles pour enquêtes (svyglm) | app/survey/models.py | ⬜ |
