@@ -821,6 +821,62 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_garch",
+            "description": (
+                "Modèle GARCH(p, q) de volatilité conditionnelle via "
+                "arch.univariate.arch_model. Fournit les paramètres estimés, "
+                "les critères d'information, le test de Ljung-Box sur les "
+                "résidus standardisés (AUTOCORRELATED_RESIDUALS) et le "
+                "diagnostic de convergence (NONCONVERGENCE). La colonne "
+                "temporelle doit être datetime avec une fréquence régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "p": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1,
+                        "description": "Ordre ARCH (entier >= 1)",
+                    },
+                    "q": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 1,
+                        "description": "Ordre GARCH (entier >= 0)",
+                    },
+                    "mean": {
+                        "type": "string",
+                        "default": "Constant",
+                        "description": (
+                            "Modèle de moyenne (Constant, Zero, AR, ...)"
+                        ),
+                    },
+                    "dist": {
+                        "type": "string",
+                        "default": "normal",
+                        "description": (
+                            "Distribution des innovations "
+                            "(normal, t, skewstudent, ged)"
+                        ),
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -875,6 +931,7 @@ _TOOLS_REQUIRING_DF = [
     "run_arima",
     "run_var",
     "run_vecm",
+    "run_garch",
 ]
 
 
@@ -1244,6 +1301,19 @@ def execute_tool(
             variables=arguments["variables"],
             coint_rank=arguments["coint_rank"],
             k_ar_diff=arguments["k_ar_diff"],
+        )
+
+    if name == "run_garch":
+        from app.timeseries.garch import run_garch
+
+        return run_garch(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            p=arguments.get("p", 1),
+            q=arguments.get("q", 1),
+            mean=arguments.get("mean", "Constant"),
+            dist=arguments.get("dist", "normal"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

@@ -19,6 +19,7 @@ import pytest
 from app.statistics.registry import get_method
 from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
+from app.timeseries.garch import run_garch
 from app.timeseries.stationarity import (
     run_adf_test,
     run_cointegration_test,
@@ -31,6 +32,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK_DIR = PROJECT_ROOT / "tests" / "benchmarks"
 DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_demo.csv"
 MULTIVARIATE_DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_multivariate.csv"
+GARCH_DATA_PATH = BENCHMARK_DIR / "data" / "timeseries_garch.csv"
 
 METHOD_IDS = [
     "stl_decomposition",
@@ -42,6 +44,7 @@ METHOD_IDS = [
     "arima",
     "var",
     "vecm",
+    "garch",
 ]
 
 
@@ -69,6 +72,13 @@ def r_multivariate_dataset() -> pd.DataFrame:
     df = pd.read_csv(MULTIVARIATE_DATA_PATH)
     df["date"] = pd.to_datetime(df["date"])
     return df
+
+@pytest.fixture(scope="module")
+def r_garch_dataset() -> pd.DataFrame:
+    df = pd.read_csv(GARCH_DATA_PATH)
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
 
 
 @pytest.mark.parametrize("method_id", METHOD_IDS)
@@ -651,3 +661,61 @@ def test_vecm_matches_r(r_multivariate_dataset: pd.DataFrame) -> None:
 
     assert "r_documentation" in reference
     assert reference["r_documentation"]["notes"]
+
+
+def test_garch_matches_r(r_garch_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("garch")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_garch(
+        r_garch_dataset,
+        params["time"],
+        params["value"],
+        p=params["p"],
+        q=params["q"],
+        mean=params["mean"],
+        dist=params["dist"],
+    )
+
+    for name, expected_value in expected["coefficients"].items():
+        assert name in result.estimates, f"garch : coefficient {name} absent"
+        _assert_close(
+            result.estimates[name],
+            expected_value,
+            rtol,
+            f"garch coefficient {name}",
+        )
+
+    _assert_close(
+        result.model_metrics["log_likelihood"],
+        expected["log_likelihood"],
+        rtol,
+        "garch log-vraisemblance",
+    )
+    _assert_close(
+        result.model_metrics["aic"],
+        expected["aic_total"],
+        rtol,
+        "garch AIC",
+    )
+    _assert_close(
+        result.model_metrics["bic"],
+        expected["bic_total"],
+        rtol,
+        "garch BIC",
+    )
+    _assert_close(
+        result.model_metrics["persistence"],
+        expected["persistence"],
+        rtol,
+        "garch persistance",
+    )
+    assert result.model_metrics["converged"] is True
+    assert expected["convergence"] == 0
+
+    # Erreurs standard / p-values : documentées dans le benchmark (covariance
+    # robuste arch vs standard rugarch), non comparées numériquement.
+    assert "standard_errors" in expected
+    assert "p_values" in expected

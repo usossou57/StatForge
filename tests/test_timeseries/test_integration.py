@@ -17,6 +17,7 @@ from app.results.models import AnalysisResult
 from app.statistics.registry import get_method, list_methods
 from app.timeseries.arima import run_arima
 from app.timeseries.decomposition import run_holt_winters, run_stl_decomposition
+from app.timeseries.garch import run_garch
 from app.timeseries.stationarity import (
     run_adf_test,
     run_cointegration_test,
@@ -35,6 +36,7 @@ TIMESERIES_METHOD_IDS = {
     "arima",
     "var",
     "vecm",
+    "garch",
 }
 TIMESERIES_TOOL_NAMES = {
     "run_stl_decomposition",
@@ -46,6 +48,7 @@ TIMESERIES_TOOL_NAMES = {
     "run_arima",
     "run_var",
     "run_vecm",
+    "run_garch",
 }
 
 
@@ -130,6 +133,8 @@ def test_registry_lists_timeseries_methods() -> None:
     )
     assert methods["vecm"].r_reference == "urca::ca.jo"
     assert methods["vecm"].reference_impl == "statsmodels.tsa.vector_ar.vecm.VECM"
+    assert methods["garch"].r_reference == "rugarch::ugarchfit"
+    assert methods["garch"].reference_impl == "arch.univariate.arch_model"
 
 
 def test_codegen_registry_covers_timeseries_methods() -> None:
@@ -189,6 +194,14 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
             "variables": ["x", "y"],
             "coint_rank": 1,
             "k_ar_diff": 1,
+        },
+        "garch": {
+            "time": "date",
+            "value": "value",
+            "p": 1,
+            "q": 1,
+            "mean": "Constant",
+            "dist": "normal",
         },
     }
     for method_id, params in params_by_method.items():
@@ -351,6 +364,15 @@ def test_timeseries_tools_exposed_and_dispatched(
     assert vecm_result.method == "vecm"
     assert vecm_result.model_metrics["coint_rank"] == 1
 
+    garch_result = execute_tool(
+        "run_garch",
+        {"time": "date", "value": "value", "p": 1, "q": 1},
+        df=ts_df,
+    )
+    assert isinstance(garch_result, AnalysisResult)
+    assert garch_result.method == "garch"
+    assert garch_result.model_metrics["p"] == 1
+
     with pytest.raises(ValueError, match="DataFrame"):
         execute_tool(
             "run_stl_decomposition",
@@ -394,6 +416,7 @@ def test_timeseries_tools_exposed_and_dispatched(
                 "k_ar_diff": 1,
             },
         ),
+        ("run_garch", {"time": "date", "value": "value", "p": 1, "q": 1}),
     ]:
         with pytest.raises(ValueError, match="DataFrame"):
             execute_tool(tool_name, arguments, df=None)
@@ -411,6 +434,7 @@ def test_timeseries_tools_exposed_and_dispatched(
         "arima",
         "var",
         "vecm",
+        "garch",
     ],
 )
 def test_generated_timeseries_code_runs_standalone(
@@ -462,6 +486,10 @@ def test_generated_timeseries_code_runs_standalone(
         )
         source_df = ts_multi_df
         expected_token = "Modèle VECM ajusté"
+    elif case_id == "garch":
+        result = run_garch(ts_df, "date", "value", p=1, q=1)
+        source_df = ts_df
+        expected_token = "Modèle GARCH ajusté"
     else:
         result = run_arima(ts_df, "date", "value", order=(1, 1, 0))
         source_df = ts_df
