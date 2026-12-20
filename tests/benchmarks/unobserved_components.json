@@ -1,0 +1,23 @@
+{
+  "method_id": "unobserved_components",
+  "dataset": "tests/benchmarks/data/timeseries_statespace.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "stats::StructTS",
+  "r_script": "tests/benchmarks/unobserved_components.R",
+  "params": {
+    "time": "date",
+    "value": "value",
+    "level": "local level",
+    "trend": false,
+    "seasonal": null
+  },
+  "expected": {
+    "coefficients": {
+      "sigma2.level": 0.203862125544965,
+      "sigma2.irregular": 0.366861132622781
+    },
+    "loglik_r_structts": -158.683505543013
+  },
+  "rtol": 0.001,
+  "tolerance_rationale": "Le cas de référence est le modèle de niveau local (équivalent au cas StructTS type='level'), validé contre stats::StructTS. Les variances estimées sont comparées à rel=1e-3. La log-vraisemblance n'est pas comparée numériquement : conventions d'initialisation/diffuse likelihood différentes entre R et statsmodels (loglik R conservée à titre documentaire)."
+}

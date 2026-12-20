@@ -1,0 +1,55 @@
+{
+  "method_id": "panel_linearmodels",
+  "dataset": "tests/benchmarks/data/panel_balanced.csv",
+  "engine": "linearmodels",
+  "note": "Référence numérique déterministe (linearmodels) pour verrouiller la régression Python. Cross-check R plm: FE/FD rel=1e-6; RE/Hausman diffèrent par estimateur theta (documenté dans panel.json).",
+  "params": {
+    "entity": "entity",
+    "time": "time",
+    "outcome": "y",
+    "predictors": [
+      "x1",
+      "x2"
+    ]
+  },
+  "expected": {
+    "fixed_effects": {
+      "coefficients": {
+        "x1": 1.585465058707434,
+        "x2": -0.8190567442707788
+      },
+      "std_errors": {
+        "x1": 0.038383193915783806,
+        "x2": 0.031724899202745425
+      },
+      "n_obs": 120
+    },
+    "random_effects": {
+      "coefficients": {
+        "x1": 1.6003914825128494,
+        "x2": -0.8198811936663877
+      },
+      "std_errors": {
+        "x1": 0.04019984855634532,
+        "x2": 0.033370226435981726
+      },
+      "n_obs": 120
+    },
+    "first_difference": {
+      "coefficients": {
+        "x1": 1.5556617327885334,
+        "x2": -0.7855311389013767
+      },
+      "std_errors": {
+        "x1": 0.03969506097033768,
+        "x2": 0.028402666758779286
+      },
+      "n_obs": 100
+    },
+    "hausman": {
+      "statistic": 1.5613017091589203,
+      "df": 2,
+      "p_value": 0.4581077527255235
+    }
+  }
+}

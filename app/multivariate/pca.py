@@ -36,8 +36,12 @@ PCA_SPEC = MethodSpec(
 )
 
 
-def _generate_pca_code(df_var: str, variables: list[str], n_components: int | None, standardize: bool) -> str:
+def _generate_pca_code(params: dict[str, Any]) -> str:
     """Génère le code Python reproductible pour l'ACP."""
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_components = params.get("n_components")
+    standardize = bool(params.get("standardize", True))
     n_comp_str = "None" if n_components is None else str(n_components)
     return f"""import pandas as pd
 import numpy as np
@@ -189,7 +193,13 @@ def run_pca(
         }
     }
     
-    generated_code = _generate_pca_code("df", variables, n_components, standardize)
+    generated_code = _generate_pca_code(
+        {
+            "variables": variables,
+            "n_components": n_components,
+            "standardize": standardize,
+        }
+    )
     
     return AnalysisResult(
         method=PCA_SPEC.method_id,

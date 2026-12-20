@@ -438,6 +438,756 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    # ── Séries temporelles (Phase 22) ────────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_stl_decomposition",
+            "description": (
+                "Décomposition STL d'une série temporelle (tendance, saisonnalité, "
+                "résidu) via statsmodels.tsa.seasonal.STL. La colonne temporelle doit "
+                "être datetime avec une fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "period": {
+                        "type": "integer",
+                        "description": "Période de saisonnalité (entier >= 2, défaut 12)",
+                    },
+                },
+                "required": ["time", "value", "period"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_holt_winters",
+            "description": (
+                "Lissage exponentiel de Holt-Winters via "
+                "statsmodels.tsa.holtwinters.ExponentialSmoothing. La colonne "
+                "temporelle doit être datetime avec une fréquence régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "seasonal_periods": {
+                        "type": ["integer", "null"],
+                        "description": "Période saisonnière (entier >= 2 si seasonal actif)",
+                    },
+                    "trend": {
+                        "type": ["string", "null"],
+                        "enum": ["add", "mul", None],
+                        "description": "Composante de tendance : None, 'add' ou 'mul'",
+                    },
+                    "seasonal": {
+                        "type": ["string", "null"],
+                        "enum": ["add", "mul", None],
+                        "description": "Composante saisonnière : None, 'add' ou 'mul'",
+                    },
+                },
+                "required": ["time", "value", "seasonal_periods", "trend", "seasonal"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_adf_test",
+            "description": (
+                "Test de racine unitaire d'Augmented Dickey-Fuller via "
+                "statsmodels.tsa.stattools.adfuller. H0 : racine unitaire "
+                "(non-stationnarité). Produit NON_STATIONARY_SERIES si H0 "
+                "n'est pas rejetée. La colonne temporelle doit être datetime "
+                "avec une fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "regression": {
+                        "type": "string",
+                        "enum": ["c", "ct", "ctt", "n"],
+                        "description": (
+                            "Spécification déterministe : 'c' (constante), "
+                            "'ct' (constante + tendance), 'ctt' ou 'n'"
+                        ),
+                    },
+                    "maxlag": {
+                        "type": ["integer", "null"],
+                        "description": "Décalages maximaux (None = défaut)",
+                    },
+                    "autolag": {
+                        "type": ["string", "null"],
+                        "enum": ["AIC", "BIC", "t-stat", None],
+                        "description": "Critère de sélection des décalages",
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_kpss_test",
+            "description": (
+                "Test de stationnarité KPSS via "
+                "statsmodels.tsa.stattools.kpss. H0 : stationnarité. Produit "
+                "NON_STATIONARY_SERIES si H0 est rejetée. La colonne "
+                "temporelle doit être datetime avec une fréquence régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "regression": {
+                        "type": "string",
+                        "enum": ["c", "ct"],
+                        "description": (
+                            "'c' (stationnarité au niveau) ou 'ct' "
+                            "(stationnarité autour d'une tendance)"
+                        ),
+                    },
+                    "nlags": {
+                        "type": ["string", "integer"],
+                        "description": (
+                            "Décalages de Newey-West : 'auto', 'legacy' ou "
+                            "entier >= 1"
+                        ),
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_cointegration_test",
+            "description": (
+                "Test de cointégration d'Engle-Granger (bivarié) ou de "
+                "Johansen (multivarié) via statsmodels. Production de "
+                "NON_STATIONARY_SERIES en l'absence de cointégration. Les "
+                "séries partagent une colonne temporelle datetime régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Noms des variables numériques à tester",
+                    },
+                    "method": {
+                        "type": "string",
+                        "enum": ["auto", "engle_granger", "johansen"],
+                        "description": "Méthode de cointégration",
+                    },
+                    "trend": {
+                        "type": "string",
+                        "enum": ["n", "c", "ct", "ctt"],
+                        "description": "Spécification déterministe",
+                    },
+                    "maxlag": {
+                        "type": ["integer", "null"],
+                        "description": "Décalages maximaux (Engle-Granger)",
+                    },
+                    "autolag": {
+                        "type": ["string", "null"],
+                        "enum": ["aic", "bic", "t-stat", None],
+                        "description": "Critère de sélection (Engle-Granger)",
+                    },
+                    "k_ar_diff": {
+                        "type": "integer",
+                        "description": "Décalages en différences (Johansen, >= 0)",
+                    },
+                },
+                "required": ["time", "variables"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_granger_causality",
+            "description": (
+                "Test de causalité de Granger de cause vers effect via "
+                "statsmodels.tsa.stattools.grangercausalitytests. Rappelle "
+                "que la causalité de Granger est prédictive et ne démontre "
+                "pas une causalité au sens causal."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "cause": {
+                        "type": "string",
+                        "description": "Variable candidate cause",
+                    },
+                    "effect": {
+                        "type": "string",
+                        "description": "Variable candidate effet",
+                    },
+                    "max_lag": {
+                        "type": "integer",
+                        "description": "Décalage maximal testé (entier >= 1)",
+                    },
+                },
+                "required": ["time", "cause", "effect", "max_lag"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_arima",
+            "description": (
+                "Modèle ARIMA / SARIMA / SARIMAX via "
+                "statsmodels.tsa.arima.model.ARIMA. Si 'order' est omis, "
+                "recherche par AIC sur une grille bornée (p, q <= 3, d <= 2) "
+                "consignée dans execution_log. Diagnostics : convergence et "
+                "Ljung-Box des résidus (AUTOCORRELATED_RESIDUALS). La "
+                "colonne temporelle doit être datetime avec une fréquence "
+                "régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "order": {
+                        "type": ["array", "null"],
+                        "items": {"type": "integer", "minimum": 0},
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": (
+                            "Ordre (p, d, q) ; null = recherche AIC bornée"
+                        ),
+                    },
+                    "seasonal_order": {
+                        "type": ["array", "null"],
+                        "items": {"type": "integer", "minimum": 0},
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "description": "Ordre saisonnier (P, D, Q, s) ou null",
+                    },
+                    "exog": {
+                        "type": ["array", "null"],
+                        "items": {"type": "string"},
+                        "description": (
+                            "Noms des colonnes exogènes (SARIMAX) ou null"
+                        ),
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_var",
+            "description": (
+                "Modèle vectoriel autorégressif (VAR) via "
+                "statsmodels.tsa.vector_ar.var_model.VAR. Fournit les "
+                "coefficients par équation, les IRF non orthogonalisées et "
+                "orthogonalisées (Cholesky) dans model_metrics['tables'], le "
+                "test de Ljung-Box par équation (AUTOCORRELATED_RESIDUALS) "
+                "et le diagnostic de stabilité (NON_STATIONARY_SERIES). La "
+                "colonne temporelle doit être datetime avec une fréquence "
+                "régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 2,
+                        "description": (
+                            "Noms des variables endogènes numériques "
+                            "(au moins deux)"
+                        ),
+                    },
+                    "max_lag": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Décalage maximal commun (entier >= 1)",
+                    },
+                },
+                "required": ["time", "variables", "max_lag"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_vecm",
+            "description": (
+                "Modèle vectoriel à correction d'erreur (VECM) via "
+                "statsmodels.tsa.vector_ar.vecm.VECM. Fournit alpha, beta "
+                "normalisé, gamma et les termes déterministes, les IRF dans "
+                "model_metrics['tables'], le test de Ljung-Box par équation "
+                "(AUTOCORRELATED_RESIDUALS) et le diagnostic de stabilité "
+                "(NON_STATIONARY_SERIES). Le rang de cointégration fourni "
+                "n'est pas testé par cet outil. La colonne temporelle doit "
+                "être datetime avec une fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 2,
+                        "description": (
+                            "Noms des variables endogènes numériques "
+                            "(au moins deux)"
+                        ),
+                    },
+                    "coint_rank": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": (
+                            "Rang de cointégration (1 <= r < nombre de "
+                            "variables)"
+                        ),
+                    },
+                    "k_ar_diff": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": (
+                            "Nombre de décalages en différences (entier >= 0)"
+                        ),
+                    },
+                },
+                "required": ["time", "variables", "coint_rank", "k_ar_diff"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_garch",
+            "description": (
+                "Modèle GARCH(p, q) de volatilité conditionnelle via "
+                "arch.univariate.arch_model. Fournit les paramètres estimés, "
+                "les critères d'information, le test de Ljung-Box sur les "
+                "résidus standardisés (AUTOCORRELATED_RESIDUALS) et le "
+                "diagnostic de convergence (NONCONVERGENCE). La colonne "
+                "temporelle doit être datetime avec une fréquence régulière "
+                "(D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "p": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1,
+                        "description": "Ordre ARCH (entier >= 1)",
+                    },
+                    "q": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 1,
+                        "description": "Ordre GARCH (entier >= 0)",
+                    },
+                    "mean": {
+                        "type": "string",
+                        "default": "Constant",
+                        "description": (
+                            "Modèle de moyenne (Constant, Zero, AR, ...)"
+                        ),
+                    },
+                    "dist": {
+                        "type": "string",
+                        "default": "normal",
+                        "description": (
+                            "Distribution des innovations "
+                            "(normal, t, skewstudent, ged)"
+                        ),
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_local_level_model",
+            "description": (
+                "Modèle de niveau local (espace d'état, filtre de Kalman) via "
+                "statsmodels.tsa.statespace.structural.UnobservedComponents. "
+                "Le niveau latent suit une marche aléatoire. Retourne les "
+                "variances estimées, la log-vraisemblance, les valeurs ajustées "
+                "et le diagnostic Ljung-Box (AUTOCORRELATED_RESIDUALS). La colonne "
+                "temporelle doit être datetime avec fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_unobserved_components",
+            "description": (
+                "Modèle de composantes non observées (espace d'état, filtre de "
+                "Kalman) via statsmodels.tsa.statespace.structural.UnobservedComponents. "
+                "Permet de spécifier niveau, tendance et période saisonnière. "
+                "Retourne les paramètres estimés, la log-vraisemblance, les "
+                "valeurs ajustées et le diagnostic Ljung-Box (AUTOCORRELATED_RESIDUALS). "
+                "La colonne temporelle doit être datetime avec fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Nom de la colonne numérique des valeurs",
+                    },
+                    "level": {
+                        "type": ["string", "boolean"],
+                        "default": "local level",
+                        "description": (
+                            "Type de niveau (ex: 'local level', 'local linear trend', "
+                            "'random walk', true/false)"
+                        ),
+                    },
+                    "trend": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "Inclure une composante de tendance",
+                    },
+                    "seasonal": {
+                        "type": ["integer", "null"],
+                        "default": None,
+                        "description": "Période saisonnière (entier >= 2) ou null",
+                    },
+                },
+                "required": ["time", "value"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_forecast_series",
+            "description": (
+                "Prévision de série temporelle hors échantillon. Le modèle est "
+                "réajusté sur l'historique complet puis projette 'horizon' pas. "
+                "Modèles supportés : arima, holt_winters, local_level_model. "
+                "Aucune donnée future n'est utilisée pour l'ajustement."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {"type": "string", "description": "Colonne temporelle datetime"},
+                    "value": {"type": "string", "description": "Colonne numérique"},
+                    "model": {"type": "string", "description": "Modèle (arima, holt_winters, local_level_model)"},
+                    "horizon": {"type": "integer", "minimum": 1, "default": 12},
+                    "model_params": {"type": "object", "description": "Paramètres du modèle (ex: order pour ARIMA)"}
+                },
+                "required": ["time", "value"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_backtest",
+            "description": (
+                "Backtesting par origine glissante (rolling origin), sans "
+                "validation croisée aléatoire. Métriques : MAE, RMSE, MAPE "
+                "(None si zéros), MASE. Modèles : arima, holt_winters, local_level_model."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {"type": "string", "description": "Colonne temporelle datetime"},
+                    "value": {"type": "string", "description": "Colonne numérique"},
+                    "model": {"type": "string", "description": "Modèle"},
+                    "initial_window": {"type": "integer", "minimum": 1, "description": "Taille fenêtre initiale"},
+                    "horizon": {"type": "integer", "minimum": 1, "description": "Horizon de prévision"},
+                    "step": {"type": "integer", "minimum": 1, "description": "Pas de glissement"},
+                    "model_params": {"type": "object", "description": "Paramètres du modèle"}
+                },
+                "required": ["time", "value", "model", "initial_window", "horizon", "step"]
+            }
+        }
+    },
+    # ── Panel / Économétrie (Phase 22 T22.8) ────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_panel_fixed_effects",
+            "description": "Modèle panel à effets fixes (within) via linearmodels. Erreurs robustes/clusterisées par entité en option.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string", "description": "Colonne identifiant l'entité"},
+                    "time": {"type": "string", "description": "Colonne temporelle/période"},
+                    "outcome": {"type": "string", "description": "Variable dépendante numérique"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Prédicteurs numériques"},
+                    "cov_type": {"type": "string", "default": "unadjusted", "description": "unadjusted, robust ou clustered"},
+                    "cluster_entity": {"type": "boolean", "default": False, "description": "Clusteriser les erreurs par entité"}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_panel_random_effects",
+            "description": "Modèle panel à effets aléatoires via linearmodels.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "cov_type": {"type": "string", "default": "unadjusted"},
+                    "cluster_entity": {"type": "boolean", "default": False}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_first_difference",
+            "description": "Modèle panel en premières différences via linearmodels.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "cov_type": {"type": "string", "default": "unadjusted"},
+                    "cluster_entity": {"type": "boolean", "default": False}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_hausman_test",
+            "description": "Test de Hausman FE vs RE (statistique calculée à partir des estimations FE/RE ; exception documentée, linearmodels ne fournit pas ce test).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    # ── Variables instrumentales (Phase 22 T22.9) ────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_iv_2sls",
+            "description": "Régression IV 2SLS via linearmodels. Rapporte première étape (F), Sargan, Wu-Hausman ; alerte WEAK_INSTRUMENT si F < 10.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "endogenous": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "instruments": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "exogenous": {"type": "array", "items": {"type": "string"}},
+                    "cov_type": {"type": "string", "default": "robust"},
+                    "add_constant": {"type": "boolean", "default": True}
+                },
+                "required": ["outcome", "endogenous", "instruments"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_iv_liml",
+            "description": "Régression IV LIML via linearmodels. Rapporte première étape, Sargan, Wu-Hausman.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "endogenous": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "instruments": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "exogenous": {"type": "array", "items": {"type": "string"}},
+                    "cov_type": {"type": "string", "default": "robust"},
+                    "add_constant": {"type": "boolean", "default": True}
+                },
+                "required": ["outcome", "endogenous", "instruments"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_iv_gmm",
+            "description": "Régression IV GMM via linearmodels. Rapporte première étape, Hansen J (j_stat).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "endogenous": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "instruments": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "exogenous": {"type": "array", "items": {"type": "string"}},
+                    "cov_type": {"type": "string", "default": "robust"},
+                    "add_constant": {"type": "boolean", "default": True}
+                },
+                "required": ["outcome", "endogenous", "instruments"]
+            }
+        }
+    },
+    # ── Modèles R (Phase 22 T22.10) ──────────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_tobit",
+            "description": "Modèle Tobit (censuré) via R (AER::tobit). engine=r.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "left": {"type": "number", "default": 0.0},
+                    "right": {"type": ["number", "null"], "default": None}
+                },
+                "required": ["outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_heckman",
+            "description": "Modèle de sélection de Heckman via R (sampleSelection::heckit). engine=r.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "selection_outcome": {"type": "string"},
+                    "selection_predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "outcome": {"type": "string"},
+                    "outcome_predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "method": {"type": "string", "default": "2step"}
+                },
+                "required": ["selection_outcome", "selection_predictors", "outcome", "outcome_predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_dynamic_panel_gmm",
+            "description": "Panel dynamique GMM (Arellano-Bond) via R (plm::pgmm). engine=r.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}},
+                    "lags": {"type": "integer", "default": 1},
+                    "transformation": {"type": "string", "default": "d"},
+                    "model": {"type": "string", "default": "twosteps"},
+                    "effect": {"type": "string", "default": "individual"}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -483,6 +1233,30 @@ _TOOLS_REQUIRING_DF = [
     "run_cumulative_incidence",
     "run_weibull_reliability",
     "run_cox_frailty",
+    "run_stl_decomposition",
+    "run_holt_winters",
+    "run_adf_test",
+    "run_kpss_test",
+    "run_cointegration_test",
+    "run_granger_causality",
+    "run_arima",
+    "run_var",
+    "run_vecm",
+    "run_garch",
+    "run_local_level_model",
+    "run_unobserved_components",
+    "run_forecast_series",
+    "run_backtest",
+    "run_panel_fixed_effects",
+    "run_panel_random_effects",
+    "run_first_difference",
+    "run_hausman_test",
+    "run_iv_2sls",
+    "run_iv_liml",
+    "run_iv_gmm",
+    "run_tobit",
+    "run_heckman",
+    "run_dynamic_panel_gmm",
 ]
 
 
@@ -748,6 +1522,293 @@ def execute_tool(
             predictors=arguments["predictors"],
             cluster=arguments["cluster"],
             entry=arguments.get("entry"),
+        )
+
+    # ── Séries temporelles (Phase 22) ────────────────────────────────
+    if name == "run_stl_decomposition":
+        from app.timeseries.decomposition import run_stl_decomposition
+
+        return run_stl_decomposition(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            period=arguments["period"],
+        )
+
+    if name == "run_holt_winters":
+        from app.timeseries.decomposition import run_holt_winters
+
+        return run_holt_winters(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            seasonal_periods=arguments.get("seasonal_periods"),
+            trend=arguments.get("trend", "add"),
+            seasonal=arguments.get("seasonal", "add"),
+        )
+
+    if name == "run_adf_test":
+        from app.timeseries.stationarity import run_adf_test
+
+        return run_adf_test(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            regression=arguments.get("regression", "c"),
+            maxlag=arguments.get("maxlag"),
+            autolag=arguments.get("autolag", "AIC"),
+        )
+
+    if name == "run_kpss_test":
+        from app.timeseries.stationarity import run_kpss_test
+
+        return run_kpss_test(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            regression=arguments.get("regression", "c"),
+            nlags=arguments.get("nlags", "auto"),
+        )
+
+    if name == "run_cointegration_test":
+        from app.timeseries.stationarity import run_cointegration_test
+
+        return run_cointegration_test(
+            df=df,
+            time=arguments["time"],
+            variables=arguments["variables"],
+            method=arguments.get("method", "auto"),
+            trend=arguments.get("trend", "c"),
+            maxlag=arguments.get("maxlag"),
+            autolag=arguments.get("autolag", "aic"),
+            k_ar_diff=arguments.get("k_ar_diff", 1),
+        )
+
+    if name == "run_granger_causality":
+        from app.timeseries.stationarity import run_granger_causality
+
+        return run_granger_causality(
+            df=df,
+            time=arguments["time"],
+            cause=arguments["cause"],
+            effect=arguments["effect"],
+            max_lag=arguments["max_lag"],
+        )
+
+    if name == "run_arima":
+        from app.timeseries.arima import run_arima
+
+        return run_arima(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            order=arguments.get("order"),
+            seasonal_order=arguments.get("seasonal_order"),
+            exog=arguments.get("exog"),
+        )
+
+    if name == "run_var":
+        from app.timeseries.var import run_var
+
+        return run_var(
+            df=df,
+            time=arguments["time"],
+            variables=arguments["variables"],
+            max_lag=arguments["max_lag"],
+        )
+
+    if name == "run_vecm":
+        from app.timeseries.var import run_vecm
+
+        return run_vecm(
+            df=df,
+            time=arguments["time"],
+            variables=arguments["variables"],
+            coint_rank=arguments["coint_rank"],
+            k_ar_diff=arguments["k_ar_diff"],
+        )
+
+    if name == "run_garch":
+        from app.timeseries.garch import run_garch
+
+        return run_garch(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            p=arguments.get("p", 1),
+            q=arguments.get("q", 1),
+            mean=arguments.get("mean", "Constant"),
+            dist=arguments.get("dist", "normal"),
+        )
+
+    if name == "run_local_level_model":
+        from app.timeseries.statespace import run_local_level_model
+
+        return run_local_level_model(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+        )
+
+    if name == "run_unobserved_components":
+        from app.timeseries.statespace import run_unobserved_components
+
+        return run_unobserved_components(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            level=arguments.get("level", "local level"),
+            trend=arguments.get("trend", False),
+            seasonal=arguments.get("seasonal"),
+        )
+
+    if name == "run_forecast_series":
+        from app.timeseries.forecast import forecast_series
+
+        return forecast_series(
+            {
+                "df": df,
+                "time": arguments["time"],
+                "value": arguments["value"],
+                "model": arguments.get("model", "arima"),
+                "model_params": arguments.get("model_params"),
+            },
+            horizon=arguments.get("horizon", 12),
+        )
+
+    if name == "run_backtest":
+        from app.timeseries.forecast import run_backtest
+
+        return run_backtest(
+            df=df,
+            time=arguments["time"],
+            value=arguments["value"],
+            model=arguments["model"],
+            initial_window=arguments["initial_window"],
+            horizon=arguments["horizon"],
+            step=arguments["step"],
+            model_params=arguments.get("model_params"),
+        )
+
+    if name == "run_panel_fixed_effects":
+        from app.econometrics.panel import run_panel_fixed_effects
+
+        return run_panel_fixed_effects(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            cov_type=arguments.get("cov_type", "unadjusted"),
+            cluster_entity=bool(arguments.get("cluster_entity", False)),
+        )
+
+    if name == "run_panel_random_effects":
+        from app.econometrics.panel import run_panel_random_effects
+
+        return run_panel_random_effects(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            cov_type=arguments.get("cov_type", "unadjusted"),
+            cluster_entity=bool(arguments.get("cluster_entity", False)),
+        )
+
+    if name == "run_first_difference":
+        from app.econometrics.panel import run_first_difference
+
+        return run_first_difference(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            cov_type=arguments.get("cov_type", "unadjusted"),
+            cluster_entity=bool(arguments.get("cluster_entity", False)),
+        )
+
+    if name == "run_hausman_test":
+        from app.econometrics.panel import run_hausman_test
+
+        return run_hausman_test(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+        )
+
+    if name == "run_iv_2sls":
+        from app.econometrics.iv import run_iv_2sls
+        return run_iv_2sls(
+            df=df,
+            outcome=arguments["outcome"],
+            endogenous=arguments["endogenous"],
+            instruments=arguments["instruments"],
+            exogenous=arguments.get("exogenous"),
+            cov_type=arguments.get("cov_type", "robust"),
+            add_constant=bool(arguments.get("add_constant", True)),
+        )
+
+    if name == "run_iv_liml":
+        from app.econometrics.iv import run_iv_liml
+        return run_iv_liml(
+            df=df,
+            outcome=arguments["outcome"],
+            endogenous=arguments["endogenous"],
+            instruments=arguments["instruments"],
+            exogenous=arguments.get("exogenous"),
+            cov_type=arguments.get("cov_type", "robust"),
+            add_constant=bool(arguments.get("add_constant", True)),
+        )
+
+    if name == "run_iv_gmm":
+        from app.econometrics.iv import run_iv_gmm
+        return run_iv_gmm(
+            df=df,
+            outcome=arguments["outcome"],
+            endogenous=arguments["endogenous"],
+            instruments=arguments["instruments"],
+            exogenous=arguments.get("exogenous"),
+            cov_type=arguments.get("cov_type", "robust"),
+            add_constant=bool(arguments.get("add_constant", True)),
+        )
+
+    if name == "run_tobit":
+        from app.econometrics.r_models import run_tobit
+        return run_tobit(
+            df=df,
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            left=float(arguments.get("left", 0.0)),
+            right=arguments.get("right"),
+        )
+
+    if name == "run_heckman":
+        from app.econometrics.r_models import run_heckman
+        return run_heckman(
+            df=df,
+            selection_outcome=arguments["selection_outcome"],
+            selection_predictors=arguments["selection_predictors"],
+            outcome=arguments["outcome"],
+            outcome_predictors=arguments["outcome_predictors"],
+            method=arguments.get("method", "2step"),
+        )
+
+    if name == "run_dynamic_panel_gmm":
+        from app.econometrics.r_models import run_dynamic_panel_gmm
+        return run_dynamic_panel_gmm(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments.get("predictors", []),
+            lags=int(arguments.get("lags", 1)),
+            transformation=arguments.get("transformation", "d"),
+            model=arguments.get("model", "twosteps"),
+            effect=arguments.get("effect", "individual"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

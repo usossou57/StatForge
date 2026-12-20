@@ -50,14 +50,13 @@ TSNE_SPEC = MethodSpec(
 )
 
 
-def _generate_tsne_code(
-    df_var: str,
-    variables: list[str],
-    n_components: int,
-    perplexity: float,
-    learning_rate: str | float,
-    standardize: bool,
-) -> str:
+def _generate_tsne_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_components = int(params.get("n_components", 2))
+    perplexity = float(params.get("perplexity", 30.0))
+    learning_rate = params.get("learning_rate", "auto")
+    standardize = bool(params.get("standardize", True))
     return f"""import pandas as pd
 import numpy as np
 from sklearn.manifold import TSNE
@@ -189,7 +188,15 @@ def run_tsne(
         }
     }
     
-    generated_code = _generate_tsne_code("df", variables, n_components, perplexity, learning_rate, standardize)
+    generated_code = _generate_tsne_code(
+        {
+            "variables": variables,
+            "n_components": n_components,
+            "perplexity": perplexity,
+            "learning_rate": learning_rate,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_embedding_diagnostics(
         method="tsne",
@@ -246,14 +253,13 @@ UMAP_SPEC = MethodSpec(
 )
 
 
-def _generate_umap_code(
-    df_var: str,
-    variables: list[str],
-    n_components: int,
-    n_neighbors: int,
-    min_dist: float,
-    standardize: bool,
-) -> str:
+def _generate_umap_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_components = int(params.get("n_components", 2))
+    n_neighbors = int(params.get("n_neighbors", 15))
+    min_dist = float(params.get("min_dist", 0.1))
+    standardize = bool(params.get("standardize", True))
     return f"""import pandas as pd
 import numpy as np
 import umap
@@ -382,7 +388,15 @@ def run_umap(
         }
     }
     
-    generated_code = _generate_umap_code("df", variables, n_components, n_neighbors, min_dist, standardize)
+    generated_code = _generate_umap_code(
+        {
+            "variables": variables,
+            "n_components": n_components,
+            "n_neighbors": n_neighbors,
+            "min_dist": min_dist,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_embedding_diagnostics(
         method="umap",

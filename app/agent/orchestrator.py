@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
 from app.agent.llm_provider import LLMProvider
 from app.agent.tools import TOOL_SCHEMAS, execute_tool
 from app.results.models import AnalysisResult
+
+if TYPE_CHECKING:
+    from app.data.models import DataDictionary
 
 
 @dataclass
@@ -198,9 +201,11 @@ Tu dois répondre en français, de manière concise et précise."""
             tool_calls_made=tool_calls_made,
         )
 
-    def _build_messages(self) -> list[dict[str, str]]:
+    def _build_messages(self) -> list[dict[str, Any]]:
         """Construit la liste des messages pour le LLM à partir de l'historique."""
-        messages = [{"role": "system", "content": self.system_prompt}]
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": self.system_prompt}
+        ]
 
         for msg in self.conversation_history:
             if msg.role == "tool":
@@ -392,7 +397,7 @@ def propose_correction(
 def execute_confirmed_action(
     action: dict,
     df: pd.DataFrame,
-    data_dictionary: DataDictionary,  # noqa: F821 — forward reference
+    data_dictionary: DataDictionary,
     confirmed: bool = False,
 ) -> AnalysisResult:
     """Exécute une action de correction APRÈS confirmation explicite de l'utilisateur.

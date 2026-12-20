@@ -48,15 +48,14 @@ HIERARCHICAL_SPEC = MethodSpec(
 )
 
 
-def _generate_hierarchical_code(
-    df_var: str,
-    variables: list[str],
-    n_clusters: int,
-    linkage_method: str,
-    metric: str,
-    standardize: bool,
-) -> str:
+def _generate_hierarchical_code(params: dict[str, Any]) -> str:
     """Génère le code Python reproductible pour le clustering hiérarchique."""
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_clusters = int(params["n_clusters"])
+    linkage_method = str(params.get("linkage_method", "ward"))
+    metric = str(params.get("metric", "euclidean"))
+    standardize = bool(params.get("standardize", True))
     return f"""import pandas as pd
 import numpy as np
 from scipy.cluster.hierarchy import linkage, fcluster, dendrogram
@@ -237,7 +236,13 @@ def run_hierarchical_clustering(
     }
     
     generated_code = _generate_hierarchical_code(
-        "df", variables, n_clusters, linkage_method, metric, standardize
+        {
+            "variables": variables,
+            "n_clusters": n_clusters,
+            "linkage_method": linkage_method,
+            "metric": metric,
+            "standardize": standardize,
+        }
     )
     
     # Diagnostics
@@ -297,14 +302,13 @@ KMEANS_SPEC = MethodSpec(
 )
 
 
-def _generate_kmeans_code(
-    df_var: str,
-    variables: list[str],
-    n_clusters: int | None,
-    k_max: int,
-    random_state: int,
-    standardize: bool,
-) -> str:
+def _generate_kmeans_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_clusters = params.get("n_clusters")
+    k_max = int(params.get("k_max", 10))
+    random_state = int(params.get("random_state", 0))
+    standardize = bool(params.get("standardize", True))
     n_clusters_str = "None" if n_clusters is None else str(n_clusters)
     return f"""import pandas as pd
 import numpy as np
@@ -414,7 +418,6 @@ def run_kmeans(
         execution_log.append("Variables non standardisées.")
     
     # 3. Choix auto du k
-    chosen_k = n_clusters
     if n_clusters is None:
         best_score = -1
         best_k = 2
@@ -429,6 +432,7 @@ def run_kmeans(
         chosen_k = best_k
         execution_log.append(f"k choisi automatiquement : {chosen_k} (silhouette={best_score:.4f})")
     else:
+        chosen_k = n_clusters
         execution_log.append(f"k fixé par l'utilisateur : {chosen_k}.")
     
     # 4. K-means final
@@ -478,7 +482,15 @@ def run_kmeans(
         }
     }
     
-    generated_code = _generate_kmeans_code("df", variables, n_clusters, k_max, random_state, standardize)
+    generated_code = _generate_kmeans_code(
+        {
+            "variables": variables,
+            "n_clusters": n_clusters,
+            "k_max": k_max,
+            "random_state": random_state,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_clustering_diagnostics(
         n_clusters=chosen_k,
@@ -535,13 +547,12 @@ DBSCAN_SPEC = MethodSpec(
 )
 
 
-def _generate_dbscan_code(
-    df_var: str,
-    variables: list[str],
-    eps: float,
-    min_samples: int,
-    standardize: bool,
-) -> str:
+def _generate_dbscan_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    eps = float(params.get("eps", 0.5))
+    min_samples = int(params.get("min_samples", 5))
+    standardize = bool(params.get("standardize", True))
     return f"""import pandas as pd
 import numpy as np
 from sklearn.cluster import DBSCAN
@@ -688,7 +699,14 @@ def run_dbscan(
         }
     }
     
-    generated_code = _generate_dbscan_code("df", variables, eps, min_samples, standardize)
+    generated_code = _generate_dbscan_code(
+        {
+            "variables": variables,
+            "eps": eps,
+            "min_samples": min_samples,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_clustering_diagnostics(
         n_clusters=n_clusters,
@@ -745,13 +763,12 @@ GMM_SPEC = MethodSpec(
 )
 
 
-def _generate_gmm_code(
-    df_var: str,
-    variables: list[str],
-    n_components: int | None,
-    random_state: int,
-    standardize: bool,
-) -> str:
+def _generate_gmm_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_components = params.get("n_components")
+    random_state = int(params.get("random_state", 0))
+    standardize = bool(params.get("standardize", True))
     n_comp_str = "None" if n_components is None else str(n_components)
     return f"""import pandas as pd
 import numpy as np
@@ -856,7 +873,6 @@ def run_gaussian_mixture(
         execution_log.append("Variables non standardisées.")
     
     # Choix auto du n_components par BIC
-    chosen_n = n_components
     if n_components is None:
         best_bic = np.inf
         best_n = 1
@@ -870,6 +886,7 @@ def run_gaussian_mixture(
         chosen_n = best_n
         execution_log.append(f"n_components choisi par BIC : {chosen_n} (BIC={best_bic:.2f})")
     else:
+        chosen_n = n_components
         execution_log.append(f"n_components fixé : {chosen_n}.")
     
     # GMM final
@@ -926,7 +943,14 @@ def run_gaussian_mixture(
         }
     }
     
-    generated_code = _generate_gmm_code("df", variables, n_components, random_state, standardize)
+    generated_code = _generate_gmm_code(
+        {
+            "variables": variables,
+            "n_components": n_components,
+            "random_state": random_state,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_clustering_diagnostics(
         n_clusters=chosen_n,

@@ -184,3 +184,110 @@ def test_v1_methods_auto_registered() -> None:
 def test_codegen_error_is_statistical_ide_error() -> None:
     """CodegenRegistrationError hérite bien de StatisticalIDEError."""
     assert issubclass(CodegenRegistrationError, StatisticalIDEError)
+
+
+def test_multivariate_codegen_accepts_params_dict() -> None:
+    """Les générateurs multivariés respectent le contrat dict -> script."""
+    import app.multivariate.clustering
+    import app.multivariate.correspondence
+    import app.multivariate.discriminant
+    import app.multivariate.efa
+    import app.multivariate.embedding
+    import app.multivariate.other
+    import app.multivariate.pca
+
+    assert app.multivariate.pca.PCA_SPEC.method_id == "pca"
+    cases: dict[str, dict[str, Any]] = {
+        "pca": {"variables": ["x1", "x2"], "n_components": 2, "standardize": True},
+        "mds": {
+            "variables": ["x1", "x2"],
+            "n_components": 2,
+            "metric": True,
+            "dissimilarity": "euclidean",
+            "standardize": True,
+        },
+        "canonical_correlation": {
+            "x_vars": ["x1"],
+            "y_vars": ["y1"],
+            "n_components": 1,
+            "standardize": True,
+        },
+        "pls_regression": {
+            "x_vars": ["x1"],
+            "y_vars": ["y1"],
+            "n_components": 1,
+            "standardize": True,
+        },
+        "ica": {"variables": ["x1", "x2"], "n_components": 2, "standardize": True},
+        "procrustes": {
+            "x_vars": ["x1"],
+            "y_vars": ["y1"],
+            "standardize": True,
+        },
+        "tsne": {
+            "variables": ["x1", "x2"],
+            "n_components": 2,
+            "perplexity": 30.0,
+            "learning_rate": "auto",
+            "standardize": True,
+        },
+        "umap": {
+            "variables": ["x1", "x2"],
+            "n_components": 2,
+            "n_neighbors": 15,
+            "min_dist": 0.1,
+            "standardize": True,
+        },
+        "efa": {
+            "variables": ["x1", "x2"],
+            "n_factors": 1,
+            "rotation": "varimax",
+            "method": "ml",
+        },
+        "lda": {
+            "outcome": "y",
+            "predictors": ["x1"],
+            "solver": "svd",
+            "shrinkage": None,
+            "n_components": None,
+            "standardize": True,
+        },
+        "qda": {
+            "outcome": "y",
+            "predictors": ["x1"],
+            "reg_param": 0.0,
+            "standardize": True,
+        },
+        "correspondence_analysis": {"row": "r", "col": "c"},
+        "multiple_correspondence_analysis": {"variables": ["a", "b"]},
+        "hierarchical_clustering": {
+            "variables": ["x1"],
+            "n_clusters": 3,
+            "linkage_method": "ward",
+            "metric": "euclidean",
+            "standardize": True,
+        },
+        "kmeans_clustering": {
+            "variables": ["x1"],
+            "n_clusters": 3,
+            "k_max": 10,
+            "random_state": 0,
+            "standardize": True,
+        },
+        "dbscan_clustering": {
+            "variables": ["x1"],
+            "eps": 0.5,
+            "min_samples": 5,
+            "standardize": True,
+        },
+        "gaussian_mixture_clustering": {
+            "variables": ["x1"],
+            "n_components": 2,
+            "random_state": 0,
+            "standardize": True,
+        },
+    }
+    for method_id, params in cases.items():
+        code = generate_reproducible_code(method_id, params)
+        assert isinstance(code, str) and code.strip()
+        compile(code, f"<{method_id}>", "exec")

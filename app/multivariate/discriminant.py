@@ -47,15 +47,14 @@ LDA_SPEC = MethodSpec(
 )
 
 
-def _generate_lda_code(
-    df_var: str,
-    outcome: str,
-    predictors: list[str],
-    solver: str,
-    shrinkage: str | float | None,
-    n_components: int | None,
-    standardize: bool,
-) -> str:
+def _generate_lda_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    outcome = str(params["outcome"])
+    predictors = list(params["predictors"])
+    solver = str(params.get("solver", "svd"))
+    shrinkage = params.get("shrinkage")
+    n_components = params.get("n_components")
+    standardize = bool(params.get("standardize", True))
     n_comp_str = "None" if n_components is None else str(n_components)
     shrink_str = "None" if shrinkage is None else str(shrinkage)
     return f"""import pandas as pd
@@ -267,7 +266,14 @@ def run_lda(
     }
     
     generated_code = _generate_lda_code(
-        "df", outcome, predictors, solver, shrinkage, n_components, standardize
+        {
+            "outcome": outcome,
+            "predictors": predictors,
+            "solver": solver,
+            "shrinkage": shrinkage,
+            "n_components": n_components,
+            "standardize": standardize,
+        }
     )
     
     # Diagnostics
@@ -327,13 +333,12 @@ QDA_SPEC = MethodSpec(
 )
 
 
-def _generate_qda_code(
-    df_var: str,
-    outcome: str,
-    predictors: list[str],
-    reg_param: float,
-    standardize: bool,
-) -> str:
+def _generate_qda_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    outcome = str(params["outcome"])
+    predictors = list(params["predictors"])
+    reg_param = float(params.get("reg_param", 0.0))
+    standardize = bool(params.get("standardize", True))
     return f"""import pandas as pd
 import numpy as np
 from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis
@@ -497,7 +502,14 @@ def run_qda(
         }
     }
     
-    generated_code = _generate_qda_code("df", outcome, predictors, reg_param, standardize)
+    generated_code = _generate_qda_code(
+        {
+            "outcome": outcome,
+            "predictors": predictors,
+            "reg_param": reg_param,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_discriminant_diagnostics(
         n_classes=n_classes,

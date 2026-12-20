@@ -1,0 +1,48 @@
+{
+  "method_id": "cointegration_test",
+  "dataset": "tests/benchmarks/data/timeseries_multivariate.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "urca::ca.jo",
+  "r_script": "tests/benchmarks/cointegration_test.R",
+  "params": {
+    "johansen": {
+      "time": "date",
+      "variables": ["y", "x", "rw"],
+      "method": "johansen",
+      "trend": "c",
+      "k_ar_diff": 1
+    },
+    "engle_granger": {
+      "time": "date",
+      "variables": ["y", "x"],
+      "method": "engle_granger",
+      "trend": "c",
+      "maxlag": 4,
+      "autolag": "none"
+    }
+  },
+  "expected": {
+    "johansen": {
+      "trace_statistic": [82.6871208261902, 15.0591294096746, 4.6218910685661],
+      "max_eigen_statistic": [67.6279914165155, 10.4372383411085, 4.6218910685661],
+      "cointegration_rank": 1
+    },
+    "engle_granger": {
+      "statistic": -5.35637460986529
+    }
+  },
+  "r_critical_values_documentation": {
+    "johansen_trace_10_5_1": [
+      [28.71, 31.52, 37.22],
+      [15.66, 17.95, 23.52],
+      [6.5, 8.18, 11.65]
+    ],
+    "johansen_eigen_10_5_1": [
+      [18.9, 21.07, 25.75],
+      [12.91, 14.9, 19.19],
+      [6.5, 8.18, 11.65]
+    ]
+  },
+  "rtol": 1e-06,
+  "tolerance_rationale": "Johansen : les statistiques de trace et de valeur propre maximale sont obtenues par le même problème aux valeurs propres sur les mêmes données et concorde à la précision flottante près (rtol=1e-6), de même que le rang au seuil 5 %. Les valeurs critiques ne sont pas comparées numériquement : statsmodels utilise les tables de MacKinnon, Haug et Michelis (1996), urca celles d'Osterwald-Lenum (1992) ; elles sont stockées pour documentation et conduisent au même rang (1). Engle-Granger : la statistique ADF sur les résidus OLS est identique (rtol=1e-6). urca::ur.df fournit des p-values de racine unitaire standard, non valides pour un test de cointégration ; statsmodels utilise les surfaces de MacKinnon (1994, 2010) pour la p-value et les valeurs critiques EG, non comparées à R et vérifiées par leurs propriétés dans les tests Python."
+}

@@ -70,6 +70,23 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "check_multicollinearity" in tool_names
     assert "check_sample_size" in tool_names
     assert "generate_report" in tool_names
+    assert "run_var" in tool_names
+    assert "run_vecm" in tool_names
+    assert "run_garch" in tool_names
+    assert "run_local_level_model" in tool_names
+    assert "run_unobserved_components" in tool_names
+    assert "run_forecast_series" in tool_names
+    assert "run_backtest" in tool_names
+    assert "run_panel_fixed_effects" in tool_names
+    assert "run_panel_random_effects" in tool_names
+    assert "run_first_difference" in tool_names
+    assert "run_hausman_test" in tool_names
+    assert "run_iv_2sls" in tool_names
+    assert "run_iv_liml" in tool_names
+    assert "run_iv_gmm" in tool_names
+    assert "run_tobit" in tool_names
+    assert "run_heckman" in tool_names
+    assert "run_dynamic_panel_gmm" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:

@@ -4,7 +4,7 @@ Implémente : LMM (MixedLM) et GLMM (MixedGLM).
 from __future__ import annotations
 
 import platform
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -116,7 +116,7 @@ def run_linear_mixed_model(
             confidence_intervals[idx] = (float(ci.loc[idx, 0]), float(ci.loc[idx, 1]))
 
     # Composantes de variance (effets aléatoires)
-    random_effects_variance = {
+    random_effects_variance: dict[str, Any] = {
         "group_var": group,
         "variance_intercept": float(result.cov_re.iloc[0, 0]) if result.cov_re is not None else np.nan,
         "variance_residual": float(result.scale),
@@ -129,8 +129,8 @@ def run_linear_mixed_model(
                 random_effects_variance[f"variance_{slope}"] = float(result.cov_re.iloc[i + 1, i + 1])
 
     # Calcul de l'ICC (Intraclass Correlation Coefficient)
-    var_group = random_effects_variance["variance_intercept"]
-    var_residual = random_effects_variance["variance_residual"]
+    var_group = float(random_effects_variance["variance_intercept"])
+    var_residual = float(random_effects_variance["variance_residual"])
     icc = var_group / (var_group + var_residual) if (var_group + var_residual) > 0 else np.nan
 
     # Calcul robuste de l'AIC et du BIC (équivalent à lme4 pour les fits REML)

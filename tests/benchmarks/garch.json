@@ -1,0 +1,45 @@
+{
+  "method_id": "garch",
+  "dataset": "tests/benchmarks/data/timeseries_garch.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_package": "rugarch 1.5.6",
+  "r_function": "rugarch::ugarchfit",
+  "r_script": "tests/benchmarks/garch.R",
+  "params": {
+    "time": "date",
+    "value": "value",
+    "p": 1,
+    "q": 1,
+    "mean": "Constant",
+    "dist": "normal"
+  },
+  "expected": {
+    "coefficients": {
+      "mu": 0.437228243185361,
+      "omega": 0.0448987918286001,
+      "alpha[1]": 0.0563743746279545,
+      "beta[1]": 0.909468199891659
+    },
+    "standard_errors": {
+      "mu": 0.0386690110457751,
+      "omega": 0.0228508803720563,
+      "alpha[1]": 0.0163335473615195,
+      "beta[1]": 0.0267984847991231
+    },
+    "p_values": {
+      "mu": 0,
+      "omega": 0.0494303876211879,
+      "alpha[1]": 0.000557589055469654,
+      "beta[1]": 0
+    },
+    "log_likelihood": -1234.22069458014,
+    "aic": 3.09555173645035,
+    "bic": 3.11897479508869,
+    "aic_total": 2476.44138916028,
+    "bic_total": 2495.17983607095,
+    "persistence": 0.965842574519614,
+    "convergence": 0
+  },
+  "rtol": 0.001,
+  "tolerance_rationale": "Tolérance de la spécification T22.11 pour ARIMA/GARCH/VAR : rel=1e-3 sur les paramètres, justifiée par des optimiseurs et conventions d'initialisation de la variance différents (arch 9.0.0 : SLSQP, backcast variance inconditionnelle sur l'échantillon complet, aligné sur rugarch rec.init='all' ; rugarch : solveur hybride). Les paramètres, la log-vraisemblance, l'AIC, le BIC et la persistance concordent à mieux que 1e-3. Les erreurs standard et p-values ne sont pas comparées numériquement en raison des méthodes de covariance (robuste/sandwich côté arch par défaut, standard côté rugarch) et sont conservées à titre documentaire."
+}

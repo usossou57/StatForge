@@ -43,8 +43,11 @@ AFC_SPEC = MethodSpec(
 )
 
 
-def _generate_ca_code(df_var: str, row: str, col: str) -> str:
+def _generate_ca_code(params: dict[str, Any]) -> str:
     """Génère le code Python reproductible pour l'AFC."""
+    df_var = str(params.get("df_var", "df"))
+    row = str(params["row"])
+    col = str(params["col"])
     return f"""import pandas as pd
 import prince
 
@@ -176,11 +179,11 @@ def run_correspondence_analysis(
         }
     }
     
-    generated_code = _generate_ca_code("df", row, col)
+    generated_code = _generate_ca_code({"row": row, "col": col})
     
     # Diagnostics
     diagnostics = run_all_ca_diagnostics(
-        contingency=contingency,
+        contingency=contingency.to_numpy(),
         total_inertia=ca.total_inertia_,
         min_freq=min_freq,
     )
@@ -230,8 +233,10 @@ MCA_SPEC = MethodSpec(
 )
 
 
-def _generate_mca_code(df_var: str, variables: list[str]) -> str:
+def _generate_mca_code(params: dict[str, Any]) -> str:
     """Génère le code Python reproductible pour l'ACM."""
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
     return f"""import pandas as pd
 import prince
 
@@ -362,7 +367,7 @@ def run_multiple_correspondence_analysis(
         }
     }
     
-    generated_code = _generate_mca_code("df", variables)
+    generated_code = _generate_mca_code({"variables": variables})
     
     # Diagnostics
     diagnostics = run_all_ca_diagnostics(

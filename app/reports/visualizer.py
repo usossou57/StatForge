@@ -32,6 +32,7 @@ def generate_coefficient_plot(
     output_path.mkdir(parents=True, exist_ok=True)
     file_path = output_path / filename
 
+    fig: plt.Figure | None
     if "chi_square" in method or "chi2" in method:
         fig = _generate_chi_square_plot(result)
     elif method in ("t_test", "anova"):
@@ -55,7 +56,7 @@ def generate_coefficient_plot(
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _generate_forest_plot(result: AnalysisResult) -> plt.Figure:
+def _generate_forest_plot(result: AnalysisResult) -> plt.Figure | None:
     """Forest plot des coefficients avec intervalles de confiance."""
     coefficients = []
     for var_name in result.estimates.keys():
