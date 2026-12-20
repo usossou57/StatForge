@@ -12,6 +12,8 @@ from app.diagnostics.checks_timeseries import (
     check_exponential_smoothing_convergence,
     check_residual_autocorrelation,
     check_stationarity,
+    check_var_stability,
+    check_vecm_stability,
 )
 from app.diagnostics.models import Severity
 from app.errors import InvalidMethodInputError
@@ -326,4 +328,132 @@ def test_residual_autocorrelation_rejects_invalid_model_df(
             p_value=0.01,
             lags=9,
             model_df=model_df,  # type: ignore[arg-type]
+        )
+
+
+# ============================================================================
+# T22.4 — VAR / VECM : stabilité
+# ============================================================================
+
+
+def test_var_stability_stable_returns_no_finding() -> None:
+    assert check_var_stability(is_stable=True, roots_modulus=[0.5, 0.2]) == []
+
+
+def test_var_stability_unstable_triggers_non_stationary_series() -> None:
+    findings = check_var_stability(
+        is_stable=False,
+        roots_modulus=[1.05, 0.4],
+        variables=["cause", "effect"],
+    )
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "NON_STATIONARY_SERIES"
+    assert finding.severity == Severity.PROBABLE_ISSUE
+    assert finding.details == {
+        "model": "var",
+        "stable": False,
+        "roots_modulus": [1.05, 0.4],
+        "variables": ["cause", "effect"],
+    }
+    assert "VAR" in finding.message
+    assert "instable" in finding.message
+
+
+def test_var_stability_unstable_without_variables_uses_none() -> None:
+    findings = check_var_stability(is_stable=False, roots_modulus=[1.2])
+    assert len(findings) == 1
+    assert findings[0].details["variables"] is None
+    assert findings[0].details["roots_modulus"] == [1.2]
+
+
+def test_vecm_stability_conforming_returns_no_finding() -> None:
+    assert (
+        check_vecm_stability(
+            n_unit_roots=1,
+            expected_unit_roots=1,
+            n_explosive_roots=0,
+            roots_modulus=[1.0, 0.4, 0.3],
+        )
+        == []
+    )
+
+
+def test_vecm_stability_wrong_unit_root_count_triggers_finding() -> None:
+    findings = check_vecm_stability(
+        n_unit_roots=2,
+        expected_unit_roots=1,
+        n_explosive_roots=0,
+        roots_modulus=[1.0, 1.0, 0.4],
+    )
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "NON_STATIONARY_SERIES"
+    assert finding.severity == Severity.PROBABLE_ISSUE
+    assert finding.details["model"] == "vecm"
+    assert finding.details["stable"] is False
+    assert finding.details["n_unit_roots"] == 2
+    assert finding.details["expected_unit_roots"] == 1
+    assert finding.details["n_explosive_roots"] == 0
+    assert finding.details["roots_modulus"] == [1.0, 1.0, 0.4]
+    assert "2 racine(s) unitaire(s)" in finding.message
+
+
+def test_vecm_stability_explosive_root_triggers_finding() -> None:
+    findings = check_vecm_stability(
+        n_unit_roots=1,
+        expected_unit_roots=1,
+        n_explosive_roots=1,
+        roots_modulus=[1.2, 1.0, 0.4],
+    )
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.code == "NON_STATIONARY_SERIES"
+    assert finding.details["n_explosive_roots"] == 1
+    assert "explosive" in finding.message
+    assert "1 racine(s) explosive(s)" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("argument", "value"),
+    [
+        ("n_unit_roots", -1),
+        ("n_unit_roots", 1.5),
+        ("n_unit_roots", True),
+        ("expected_unit_roots", -1),
+        ("expected_unit_roots", 1.5),
+        ("n_explosive_roots", -1),
+        ("n_explosive_roots", True),
+    ],
+)
+def test_vecm_stability_rejects_invalid_count(
+    argument: str, value: object
+) -> None:
+    kwargs: dict[str, object] = {
+        "n_unit_roots": 1,
+        "expected_unit_roots": 1,
+        "n_explosive_roots": 0,
+    }
+    kwargs[argument] = value
+    with pytest.raises(InvalidMethodInputError, match=argument):
+        check_vecm_stability(**kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("tolerance", [0.0, -1e-5, float("nan")])
+def test_vecm_stability_rejects_invalid_tolerance(tolerance: float) -> None:
+    with pytest.raises(InvalidMethodInputError, match="tolerance"):
+        check_vecm_stability(
+            n_unit_roots=1,
+            expected_unit_roots=1,
+            n_explosive_roots=0,
+            tolerance=tolerance,
+        )
+
+
+def test_vecm_stability_rejects_nonpositive_expected_roots() -> None:
+    with pytest.raises(InvalidMethodInputError, match="expected_unit_roots"):
+        check_vecm_stability(
+            n_unit_roots=0,
+            expected_unit_roots=0,
+            n_explosive_roots=0,
         )

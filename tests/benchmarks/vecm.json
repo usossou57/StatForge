@@ -1,0 +1,88 @@
+{
+  "method_id": "vecm",
+  "dataset": "tests/benchmarks/data/timeseries_multivariate.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "urca::ca.jo",
+  "r_script": "tests/benchmarks/vecm.R",
+  "params": {
+    "time": "date",
+    "variables": ["x", "y"],
+    "coint_rank": 1,
+    "k_ar_diff": 1
+  },
+  "expected": {
+    "parameters": {
+      "alpha:x:ect1": -0.654097226856519,
+      "alpha:y:ect1": 1.17762030104213,
+      "beta:x:ect1": 1,
+      "beta:y:ect1": -0.4942005580314,
+      "gamma:x:L1.x": 0.817954757320716,
+      "gamma:y:L1.x": 1.40186035752554,
+      "gamma:x:L1.y": -0.398666117725817,
+      "gamma:y:L1.y": -0.716794814816471,
+      "det:x:const": 0.0797324998069081,
+      "det:y:const": 0.0289322950580605
+    },
+    "log_likelihood": -235.648310584341,
+    "roots_modulus": [1, 0.332831792326761, 0.332831792326761, 0.24762813564516],
+    "residual_covariance_mle": {
+      "x.d": {
+        "x.d": 1.09238343087169,
+        "y.d": 2.15368054904161
+      },
+      "y.d": {
+        "x.d": 2.15368054904161,
+        "y.d": 4.41639299451897
+      }
+    },
+    "ljung_box": {
+      "x": {
+        "statistic": 12.0268996367353,
+        "p_value": 0.0996777223037015,
+        "lags": 10,
+        "model_df": 3
+      },
+      "y": {
+        "statistic": 13.3636064127334,
+        "p_value": 0.0637294110406558,
+        "lags": 10,
+        "model_df": 3
+      }
+    },
+    "irf_orthogonalized": {
+      "x": {
+        "x": [1.04517148395452, 1.06103898142807, 1.04460615589994, 1.01683772562618, 1.02151064972626, 1.02363204600554, 1.02372033130015, 1.02340444143684, 1.02338155162709, 1.02340839484799, 1.02341533535543],
+        "y": [2.06060018102764, 2.08034293344006, 2.1272172420339, 2.06273168183706, 2.06700604168274, 2.07048723175133, 2.07143229030596, 2.07089905788882, 2.07079719225507, 2.07082919862655, 2.07084794903723]
+      },
+      "y": {
+        "x": [0, -0.0311219517051561, 0.137605786332202, 0.117420370981199, 0.10701554309882, 0.105463585476772, 0.107088903133785, 0.107283644482909, 0.107165258086845, 0.107120508037214, 0.10713101387073],
+        "y": [0.412698301992899, -0.123304110467537, 0.252381768448928, 0.234790877601387, 0.220735677840429, 0.213784048073744, 0.21636920096625, 0.216982031968693, 0.216875820466236, 0.21676845234171, 0.216774928752505]
+      }
+    },
+    "irf_non_orthogonalized": {
+      "x": {
+        "x": [1, 1.16385753046453, 0.342088627631527, 0.411950109993119, 0.466127026459729, 0.475570750919255, 0.467890751725377, 0.466658195836219, 0.467201850896035, 0.467441313948633, 0.467397766016198],
+        "y": [0, 2.57948065856711, 0.829602202262577, 0.85193887535926, 0.923173012788778, 0.959713080103957, 0.948267499419897, 0.94482969610912, 0.945239626705611, 0.945783168881182, 0.945770169798903]
+      },
+      "y": {
+        "x": [0, -0.0754109032067004, 0.333429494785199, 0.28451866754523, 0.259306962451863, 0.255546448743533, 0.259484719507345, 0.259956592902956, 0.259669733481696, 0.259561300640043, 0.259586757089621],
+        "y": [1, -0.298775424740319, 0.61154060297847, 0.568916509875602, 0.534859670549909, 0.518015332366021, 0.52427935836279, 0.525764295420887, 0.525506936711282, 0.525246775416681, 0.525262468262433]
+      }
+    }
+  },
+  "r_documentation": {
+    "r_lm_standard_errors": {
+      "alpha:x:ect1": 0.723512917071258,
+      "det:x:const": 0.104525536756334,
+      "gamma:x:L1.x": 0.497189711158231,
+      "gamma:x:L1.y": 0.237456286841304,
+      "alpha:y:ect1": 1.45476416017117,
+      "det:y:const": 0.210169025469925,
+      "gamma:y:L1.x": 0.999697110490726,
+      "gamma:y:L1.y": 0.477452285305962
+    },
+    "notes": ["Les erreurs standard lm de cajorls ne sont pas comparées : cajorls", "traite ect1 comme connu et divise la variance résiduelle par les", "degrés de liberté (n - 4 = 114), tandis que statsmodels VECM utilise", "l'estimateur du maximum de vraisemblance (division par T = 118) et", "des p-values asymptotiques normales.", "Les modules des racines proviennent de la matrice compagnon de", "vec2var(z, r = coint_rank), construction documentée ; urca::ca.jo", "n'expose pas les racines du VECM sous forme VAR niveaux.", "La log-vraisemblance concentrée est recalculée depuis les résidus", "de cajorls (formule gaussienne MLE), urca::ca.jo n'ayant pas de", "méthode logLik."]
+  },
+  "rtol": 0.001,
+  "tolerance_rationale": "Tolérance T22.11 : rel=1e-3 sur les paramètres. urca::ca.jo (spec='transitory', ecdet='none', K=k_ar_diff+1=2) et cajorls sélectionnent le même espace de cointégration et la même normalisation beta que statsmodels VECM(..., deterministic='co') : beta est normalisé par beta[:coint_rank, :] = I et les signes sont fixés par cette normalisation. Les coefficients alpha, beta, gamma et les termes déterministes concordent à mieux que 1e-6 ; la log-vraisemblance concentrée (recalculée depuis les résidus de cajorls) et les modules des racines de la matrice compagnon (via vec2var) concordent à mieux que 1e-3. Les tests de Ljung-Box par équation (Box.test, lag=10, fitdf=3) et les IRF (orthogonalisées et non) sur l'horizon 0 à 10 concordent à mieux que 1e-3. Les erreurs standard et p-values ne sont pas comparées directement en raison de conventions différentes (voir r_documentation)."
+}

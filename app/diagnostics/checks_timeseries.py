@@ -412,3 +412,161 @@ def check_residual_autocorrelation(
             },
         )
     ]
+
+
+def check_var_stability(
+    is_stable: bool,
+    roots_modulus: Sequence[float],
+    variables: Sequence[str] | None = None,
+) -> list[DiagnosticFinding]:
+    """Signale un modèle VAR instable (``NON_STATIONARY_SERIES``).
+
+    Un VAR est stable lorsque toutes les racines caractéristiques de sa
+    matrice compagnon sont strictement à l'intérieur du cercle unité
+    (module < 1). Une racine de module >= 1 rend les réponses
+    impulsionnelles explosives et invalide l'inférence usuelle.
+
+    Args:
+        is_stable: Indicateur de stabilité calculé par statsmodels
+            (``VARResults.is_stable()``).
+        roots_modulus: Modules des racines de la matrice compagnon.
+        variables: Noms des variables endogènes du modèle.
+
+    Returns:
+        Liste de ``DiagnosticFinding`` (vide si le VAR est stable).
+    """
+    if bool(is_stable):
+        return []
+
+    moduli: list[float] = []
+    for value in roots_modulus:
+        try:
+            modulus = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(modulus):
+            moduli.append(modulus)
+
+    detail_variables = list(variables) if variables else None
+    return [
+        DiagnosticFinding(
+            code="NON_STATIONARY_SERIES",
+            severity=Severity.PROBABLE_ISSUE,
+            message=(
+                "Le modèle VAR estimé est instable : au moins une racine "
+                "caractéristique de la matrice compagnon a un module "
+                "supérieur ou égal à 1. Les réponses impulsionnelles "
+                "divergent et l'inférence standard n'est pas valide ; "
+                "envisagez de différencier les séries ou de revoir l'ordre "
+                "du modèle."
+            ),
+            details={
+                "model": "var",
+                "stable": False,
+                "roots_modulus": moduli,
+                "variables": detail_variables,
+            },
+        )
+    ]
+
+
+def check_vecm_stability(
+    n_unit_roots: int,
+    expected_unit_roots: int,
+    n_explosive_roots: int,
+    roots_modulus: Sequence[float] | None = None,
+    tolerance: float = 1e-5,
+) -> list[DiagnosticFinding]:
+    """Signale un VECM dont la stabilité est incompatible avec le rang.
+
+    Pour un VECM à ``k`` variables et de rang de cointégration ``r``, la
+    matrice compagnon doit présenter exactement ``k - r`` racines unitaires
+    et aucune racine de module strictement supérieur à 1 en dehors de la
+    tolérance numérique. Un nombre de racines unitaires différent ou une
+    racine explosive signale un rang mal spécifié ou des séries qui ne
+    vérifient pas les hypothèses du VECM.
+
+    Args:
+        n_unit_roots: Nombre de racines de module égal à 1 (à ``tolerance``
+            près).
+        expected_unit_roots: Nombre attendu de racines unitaires
+            (``k - r``).
+        n_explosive_roots: Nombre de racines de module > 1 + ``tolerance``.
+        roots_modulus: Modules des racines de la matrice compagnon.
+        tolerance: Tolérance numérique sur le module des racines unitaires.
+
+    Returns:
+        Liste de ``DiagnosticFinding`` (vide si la stabilité est conforme).
+    """
+    for name, value in (
+        ("n_unit_roots", n_unit_roots),
+        ("expected_unit_roots", expected_unit_roots),
+        ("n_explosive_roots", n_explosive_roots),
+    ):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+            raise InvalidMethodInputError(
+                f"Le paramètre '{name}' doit être un entier supérieur ou "
+                "égal à 0."
+            )
+        if int(value) < 0:
+            raise InvalidMethodInputError(
+                f"Le paramètre '{name}' doit être supérieur ou égal à 0 "
+                f"(reçu : {value})."
+            )
+    if not math.isfinite(float(tolerance)) or float(tolerance) <= 0:
+        raise InvalidMethodInputError(
+            "Le paramètre 'tolerance' doit être strictement positif."
+        )
+    if int(expected_unit_roots) < 1:
+        raise InvalidMethodInputError(
+            "Le paramètre 'expected_unit_roots' doit être supérieur ou égal "
+            "à 1 pour un VECM."
+        )
+
+    n_unit = int(n_unit_roots)
+    expected = int(expected_unit_roots)
+    n_explosive = int(n_explosive_roots)
+    if n_unit == expected and n_explosive == 0:
+        return []
+
+    moduli: list[float] = []
+    for root_modulus in roots_modulus or []:
+        try:
+            modulus = float(root_modulus)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(modulus):
+            moduli.append(modulus)
+
+    if n_explosive > 0:
+        reason = (
+            f"{n_explosive} racine(s) explosive(s) de module strictement "
+            "supérieur à 1 ont été détectées"
+        )
+    else:
+        reason = (
+            f"{n_unit} racine(s) unitaire(s) détectée(s) contre {expected} "
+            "attendue(s) pour le rang de cointégration fourni"
+        )
+    return [
+        DiagnosticFinding(
+            code="NON_STATIONARY_SERIES",
+            severity=Severity.PROBABLE_ISSUE,
+            message=(
+                "La stabilité du VECM estimé est incompatible avec le rang "
+                f"de cointégration spécifié : {reason}. Le rang de "
+                "cointégration est peut-être mal spécifié ou les séries ne "
+                "sont pas intégrées d'ordre 1 ; vérifiez le rang via un test "
+                "de Johansen et l'ordre d'intégration des séries."
+            ),
+            details={
+                "model": "vecm",
+                "stable": False,
+                "n_unit_roots": n_unit,
+                "expected_unit_roots": expected,
+                "n_explosive_roots": n_explosive,
+                "tolerance": float(tolerance),
+                "roots_modulus": moduli,
+            },
+        )
+    ]

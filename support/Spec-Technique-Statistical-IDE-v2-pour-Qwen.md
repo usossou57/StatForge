@@ -659,7 +659,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T22.1 | 22 — Séries temporelles, panel | Décomposition et lissage exponentiel | app/timeseries/decomposition.py | ✅ |
 | T22.2 | 22 — Séries temporelles, panel | Stationnarité, cointégration, causalité de Granger | app/timeseries/stationarity.py | ✅ |
 | T22.3 | 22 — Séries temporelles, panel | ARIMA / SARIMA / SARIMAX | app/timeseries/arima.py | ✅ |
-| T22.4 | 22 — Séries temporelles, panel | VAR / VECM | app/timeseries/var.py | ⬜ |
+| T22.4 | 22 — Séries temporelles, panel | VAR / VECM | app/timeseries/var.py | ✅ |
 | T22.5 | 22 — Séries temporelles, panel | GARCH / ARCH | app/timeseries/garch.py | ⬜ |
 | T22.6 | 22 — Séries temporelles, panel | Espace d'état / filtre de Kalman | app/timeseries/statespace.py | ⬜ |
 | T22.7 | 22 — Séries temporelles, panel | Prévision et backtesting | app/timeseries/forecast.py | ⬜ |

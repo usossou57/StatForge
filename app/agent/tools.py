@@ -731,6 +731,96 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_var",
+            "description": (
+                "Modèle vectoriel autorégressif (VAR) via "
+                "statsmodels.tsa.vector_ar.var_model.VAR. Fournit les "
+                "coefficients par équation, les IRF non orthogonalisées et "
+                "orthogonalisées (Cholesky) dans model_metrics['tables'], le "
+                "test de Ljung-Box par équation (AUTOCORRELATED_RESIDUALS) "
+                "et le diagnostic de stabilité (NON_STATIONARY_SERIES). La "
+                "colonne temporelle doit être datetime avec une fréquence "
+                "régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 2,
+                        "description": (
+                            "Noms des variables endogènes numériques "
+                            "(au moins deux)"
+                        ),
+                    },
+                    "max_lag": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Décalage maximal commun (entier >= 1)",
+                    },
+                },
+                "required": ["time", "variables", "max_lag"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_vecm",
+            "description": (
+                "Modèle vectoriel à correction d'erreur (VECM) via "
+                "statsmodels.tsa.vector_ar.vecm.VECM. Fournit alpha, beta "
+                "normalisé, gamma et les termes déterministes, les IRF dans "
+                "model_metrics['tables'], le test de Ljung-Box par équation "
+                "(AUTOCORRELATED_RESIDUALS) et le diagnostic de stabilité "
+                "(NON_STATIONARY_SERIES). Le rang de cointégration fourni "
+                "n'est pas testé par cet outil. La colonne temporelle doit "
+                "être datetime avec une fréquence régulière (D, W, M, Q, Y)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "description": "Nom de la colonne temporelle datetime",
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 2,
+                        "description": (
+                            "Noms des variables endogènes numériques "
+                            "(au moins deux)"
+                        ),
+                    },
+                    "coint_rank": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": (
+                            "Rang de cointégration (1 <= r < nombre de "
+                            "variables)"
+                        ),
+                    },
+                    "k_ar_diff": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": (
+                            "Nombre de décalages en différences (entier >= 0)"
+                        ),
+                    },
+                },
+                "required": ["time", "variables", "coint_rank", "k_ar_diff"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -783,6 +873,8 @@ _TOOLS_REQUIRING_DF = [
     "run_cointegration_test",
     "run_granger_causality",
     "run_arima",
+    "run_var",
+    "run_vecm",
 ]
 
 
@@ -1131,6 +1223,27 @@ def execute_tool(
             order=arguments.get("order"),
             seasonal_order=arguments.get("seasonal_order"),
             exog=arguments.get("exog"),
+        )
+
+    if name == "run_var":
+        from app.timeseries.var import run_var
+
+        return run_var(
+            df=df,
+            time=arguments["time"],
+            variables=arguments["variables"],
+            max_lag=arguments["max_lag"],
+        )
+
+    if name == "run_vecm":
+        from app.timeseries.var import run_vecm
+
+        return run_vecm(
+            df=df,
+            time=arguments["time"],
+            variables=arguments["variables"],
+            coint_rank=arguments["coint_rank"],
+            k_ar_diff=arguments["k_ar_diff"],
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

@@ -70,6 +70,8 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "check_multicollinearity" in tool_names
     assert "check_sample_size" in tool_names
     assert "generate_report" in tool_names
+    assert "run_var" in tool_names
+    assert "run_vecm" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:

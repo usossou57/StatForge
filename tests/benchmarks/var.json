@@ -1,0 +1,106 @@
+{
+  "method_id": "var",
+  "dataset": "tests/benchmarks/data/timeseries_multivariate.csv",
+  "r_version": "R version 4.6.2 (2026-10-29)",
+  "r_function": "vars::VAR",
+  "r_script": "tests/benchmarks/var.R",
+  "params": {
+    "time": "date",
+    "variables": ["cause", "effect"],
+    "max_lag": 2
+  },
+  "expected": {
+    "coefficients": {
+      "cause:L1.cause": 0.540701011891006,
+      "cause:L1.effect": -0.0534486307787513,
+      "cause:L2.cause": 0.203310823608806,
+      "cause:L2.effect": -0.0546987534036666,
+      "cause:const": 0.00663308714452198,
+      "effect:L1.cause": 0.666234883612039,
+      "effect:L1.effect": 0.433998075247229,
+      "effect:L2.cause": 0.271050940147697,
+      "effect:L2.effect": -0.0818070338686315,
+      "effect:const": -0.028322803338477
+    },
+    "standard_errors": {
+      "cause:L1.cause": 0.092695521131313,
+      "cause:L1.effect": 0.0956357434863584,
+      "cause:L2.cause": 0.122996008500791,
+      "cause:L2.effect": 0.0732477311511122,
+      "cause:const": 0.0943672246618243,
+      "effect:L1.cause": 0.0883839253478526,
+      "effect:L1.effect": 0.0911873875859719,
+      "effect:L2.cause": 0.117275030128134,
+      "effect:L2.effect": 0.0698407207052484,
+      "effect:const": 0.0899778720482023
+    },
+    "p_values": {
+      "cause:L1.cause": 5.2701868746532e-08,
+      "cause:L1.effect": 0.577351451022404,
+      "cause:L2.cause": 0.101109246277091,
+      "cause:L2.effect": 0.45675709190543,
+      "cause:const": 0.944086960009615,
+      "effect:L1.cause": 1.28646354209887e-11,
+      "effect:L1.effect": 5.79156080886032e-06,
+      "effect:L2.cause": 0.0226328734145564,
+      "effect:L2.effect": 0.243927244849287,
+      "effect:const": 0.753512824836167
+    },
+    "log_likelihood": -329.289907103143,
+    "aic": 678.579814206285,
+    "bic": 706.286660450942,
+    "roots_modulus": [0.642229969403532, 0.642229969403532, 0.236056100256313, 0.0185501355475638],
+    "residual_covariance": {
+      "cause": {
+        "cause": 1.04460987242037,
+        "effect": 0.00158923656061452
+      },
+      "effect": {
+        "cause": 0.00158923656061452,
+        "effect": 0.949692912021227
+      }
+    },
+    "ljung_box": {
+      "cause": {
+        "statistic": 16.9766000388449,
+        "p_value": 0.00936962845339262,
+        "lags": 10,
+        "model_df": 4
+      },
+      "effect": {
+        "statistic": 2.66463500374172,
+        "p_value": 0.849606513682811,
+        "lags": 10,
+        "model_df": 4
+      }
+    },
+    "portmanteau": {
+      "statistic": 31.892572876641,
+      "p_value": 0.472083023163259,
+      "df": 32,
+      "lags": 10
+    },
+    "irf_orthogonalized": {
+      "cause": {
+        "cause": [1.02206157956376, 0.552546621282762, 0.470042636114614, 0.27892120898185, 0.151327702611139, 0.0623796710987158, 0.0126587289291463, -0.0108039072426219, -0.0180623496025161, -0.0170871371146513, -0.0129191947162472],
+        "effect": [0.00155493229800582, 0.681607915129473, 0.940845904790445, 0.815492072123809, 0.590186714514072, 0.365848560829832, 0.193073175666398, 0.0792061563066877, 0.0148137960569449, -0.0150126383363397, -0.0240071925059887]
+      },
+      "effect": {
+        "cause": [0, -0.0520867943239396, -0.104074015514484, -0.0936919605810462, -0.0708937577879394, -0.0453756734034316, -0.0249743728504595, -0.01103108530148, -0.0028569808931058, 0.00114531992229897, 0.00254347806493997],
+        "effect": [0.974520648425048, 0.422940085705152, 0.0691305000954115, -0.0880528841175096, -0.134500355592871, -0.123796738642584, -0.0921711473352138, -0.0588125738709961, -0.0321029167612475, -0.0140147282362532, -0.00346745595280659]
+      }
+    },
+    "irf_non_orthogonalized": {
+      "cause": {
+        "cause": [1, 0.540701011891006, 0.46005906556266, 0.27304685766388, 0.148171913301938, 0.0611040207103728, 0.0124244741834544, -0.0105534797550639, -0.0176680069014811, -0.0167200929119289, -0.0126442998295943],
+        "effect": [0, 0.666234883612039, 0.920429473023999, 0.798026835616793, 0.577657289260522, 0.358144848209677, 0.18904951188589, 0.0775882769294447, 0.0145441520793798, -0.0146667059211267, -0.0234835751180783]
+      },
+      "effect": {
+        "cause": [0, -0.0534486307787513, -0.106795085032504, -0.0961415858478366, -0.0727473121298281, -0.0465620440949759, -0.0256273408786374, -0.0113194987908237, -0.00293167815143071, 0.00117526491013808, 0.00260997862800605],
+        "effect": [1, 0.433998075247229, 0.0709379531435639, -0.0903550727835419, -0.138016937671091, -0.127033469062616, -0.0945810101450127, -0.0603502593465258, -0.0329422642948921, -0.0143811506291866, -0.00355811440056242]
+      }
+    }
+  },
+  "rtol": 0.001,
+  "tolerance_rationale": "Tolérance T22.11 pour VAR : rel=1e-3 sur les paramètres, justifiée par des implémentations différentes (statsmodels estime chaque équation par OLS avec les mêmes résidus ; vars::VAR utilise lm par équation). Les coefficients, erreurs standard, statistiques t et p-values de Student (df = n_eff - k*p - 1 = 113) concordent à mieux que 1e-6 dans ce jeu de données ; l'écart est de l'ordre de la précision flottante, très inférieur à la tolérance de 1e-3. Les critères AIC, BIC et la log-vraisemblance (définitions totales sur les 118 observations effectives) concordent à mieux que 1e-6. Les modules des racines de la matrice compagnon, la covariance résiduelle ajustée aux degrés de liberté, les tests de Ljung-Box par équation (Box.test, lag=10, fitdf=4) et le test de Portmanteau (serial.test lags.pt=10, PT.asymptotic) concordent à mieux que 1e-3. Les IRF orthogonalisées (Cholesky dans l'ordre cause, effect) et non orthogonalisées sur l'horizon 0 à 10 concordent à mieux que 1e-3."
+}

@@ -25,6 +25,7 @@ from app.timeseries.stationarity import (
     run_granger_causality,
     run_kpss_test,
 )
+from app.timeseries.var import run_var, run_vecm
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK_DIR = PROJECT_ROOT / "tests" / "benchmarks"
@@ -39,6 +40,8 @@ METHOD_IDS = [
     "cointegration_test",
     "granger_causality",
     "arima",
+    "var",
+    "vecm",
 ]
 
 
@@ -456,3 +459,195 @@ def test_arima_matches_r(r_dataset: pd.DataFrame) -> None:
         lb_sarima["model_df"]
         == expected_sarima["ljung_box_documentation"]["model_df"]
     )
+
+
+def test_var_matches_r(r_multivariate_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("var")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_var(
+        r_multivariate_dataset,
+        params["time"],
+        params["variables"],
+        params["max_lag"],
+    )
+
+    for name in ("coefficients", "standard_errors", "p_values"):
+        expected_values = expected[name]
+        assert set(expected_values) <= set(result.estimates)
+        for key, expected_value in expected_values.items():
+            if name == "coefficients":
+                actual_value = result.estimates[key]
+            elif name == "standard_errors":
+                actual_value = result.standard_errors[key]
+            else:
+                actual_value = result.p_values[key]
+            _assert_close(actual_value, expected_value, rtol, f"var {name} {key}")
+
+    metrics = result.model_metrics
+    for metric in ("log_likelihood", "aic", "bic"):
+        _assert_close(metrics[metric], expected[metric], rtol, f"var {metric}")
+
+    np.testing.assert_allclose(
+        [root["modulus"] for root in metrics["roots"]],
+        expected["roots_modulus"],
+        rtol=rtol,
+        atol=1e-12,
+    )
+
+    actual_cov = metrics["residual_covariance"]
+    for row_name, row in expected["residual_covariance"].items():
+        for column_name, expected_value in row.items():
+            _assert_close(
+                actual_cov[row_name][column_name],
+                expected_value,
+                rtol,
+                f"var covariance {row_name}/{column_name}",
+            )
+
+    for variable, expected_lb in expected["ljung_box"].items():
+        actual_lb = metrics["ljung_box"][variable]
+        assert actual_lb["lags"] == expected_lb["lags"]
+        assert actual_lb["model_df"] == expected_lb["model_df"]
+        _assert_close(
+            actual_lb["statistic"],
+            expected_lb["statistic"],
+            rtol,
+            f"var Ljung-Box {variable} statistique",
+        )
+        _assert_close(
+            actual_lb["p_value"],
+            expected_lb["p_value"],
+            rtol,
+            f"var Ljung-Box {variable} p-value",
+        )
+
+    expected_portmanteau = expected["portmanteau"]
+    actual_portmanteau = metrics["whiteness"]
+    assert actual_portmanteau["lags"] == expected_portmanteau["lags"]
+    assert actual_portmanteau["df"] == expected_portmanteau["df"]
+    _assert_close(
+        actual_portmanteau["statistic"],
+        expected_portmanteau["statistic"],
+        rtol,
+        "var Portmanteau statistique",
+    )
+    _assert_close(
+        actual_portmanteau["p_value"],
+        expected_portmanteau["p_value"],
+        rtol,
+        "var Portmanteau p-value",
+    )
+
+    tables = metrics["tables"]
+    for table_name, expected_key in (
+        ("irf", "irf_non_orthogonalized"),
+        ("irf_orthogonalized", "irf_orthogonalized"),
+    ):
+        actual_lookup = {
+            (row["horizon"], row["impulse"], row["response"]): row["value"]
+            for row in tables[table_name]
+        }
+        for impulse, responses in expected[expected_key].items():
+            for response, expected_values in responses.items():
+                actual_values = [
+                    actual_lookup[(horizon, impulse, response)]
+                    for horizon in range(len(expected_values))
+                ]
+                np.testing.assert_allclose(
+                    actual_values,
+                    expected_values,
+                    rtol=rtol,
+                    atol=1e-12,
+                    err_msg=f"var {table_name} {impulse}->{response}",
+                )
+
+
+def test_vecm_matches_r(r_multivariate_dataset: pd.DataFrame) -> None:
+    reference = _load_benchmark("vecm")
+    expected = reference["expected"]
+    params = reference["params"]
+    rtol = float(reference["rtol"])
+
+    result = run_vecm(
+        r_multivariate_dataset,
+        params["time"],
+        params["variables"],
+        coint_rank=params["coint_rank"],
+        k_ar_diff=params["k_ar_diff"],
+    )
+
+    for key, expected_value in expected["parameters"].items():
+        assert key in result.estimates, f"vecm : paramètre {key} absent"
+        _assert_close(result.estimates[key], expected_value, rtol, f"vecm {key}")
+
+    metrics = result.model_metrics
+    _assert_close(
+        metrics["log_likelihood"],
+        expected["log_likelihood"],
+        rtol,
+        "vecm log-vraisemblance",
+    )
+    np.testing.assert_allclose(
+        [root["modulus"] for root in metrics["roots"]],
+        expected["roots_modulus"],
+        rtol=rtol,
+        atol=1e-12,
+    )
+
+    actual_cov = metrics["residual_covariance"]
+    for row_name, row in expected["residual_covariance_mle"].items():
+        row_key = row_name.removesuffix(".d")
+        for column_name, expected_value in row.items():
+            column_key = column_name.removesuffix(".d")
+            _assert_close(
+                actual_cov[row_key][column_key],
+                expected_value,
+                rtol,
+                f"vecm covariance {row_key}/{column_key}",
+            )
+
+    for variable, expected_lb in expected["ljung_box"].items():
+        actual_lb = metrics["ljung_box"][variable]
+        assert actual_lb["lags"] == expected_lb["lags"]
+        assert actual_lb["model_df"] == expected_lb["model_df"]
+        _assert_close(
+            actual_lb["statistic"],
+            expected_lb["statistic"],
+            rtol,
+            f"vecm Ljung-Box {variable} statistique",
+        )
+        _assert_close(
+            actual_lb["p_value"],
+            expected_lb["p_value"],
+            rtol,
+            f"vecm Ljung-Box {variable} p-value",
+        )
+
+    tables = metrics["tables"]
+    for table_name, expected_key in (
+        ("irf", "irf_non_orthogonalized"),
+        ("irf_orthogonalized", "irf_orthogonalized"),
+    ):
+        actual_lookup = {
+            (row["horizon"], row["impulse"], row["response"]): row["value"]
+            for row in tables[table_name]
+        }
+        for impulse, responses in expected[expected_key].items():
+            for response, expected_values in responses.items():
+                actual_values = [
+                    actual_lookup[(horizon, impulse, response)]
+                    for horizon in range(len(expected_values))
+                ]
+                np.testing.assert_allclose(
+                    actual_values,
+                    expected_values,
+                    rtol=rtol,
+                    atol=1e-12,
+                    err_msg=f"vecm {table_name} {impulse}->{response}",
+                )
+
+    assert "r_documentation" in reference
+    assert reference["r_documentation"]["notes"]

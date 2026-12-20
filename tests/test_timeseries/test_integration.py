@@ -23,6 +23,7 @@ from app.timeseries.stationarity import (
     run_granger_causality,
     run_kpss_test,
 )
+from app.timeseries.var import run_var, run_vecm
 
 TIMESERIES_METHOD_IDS = {
     "stl_decomposition",
@@ -32,6 +33,8 @@ TIMESERIES_METHOD_IDS = {
     "cointegration_test",
     "granger_causality",
     "arima",
+    "var",
+    "vecm",
 }
 TIMESERIES_TOOL_NAMES = {
     "run_stl_decomposition",
@@ -41,6 +44,8 @@ TIMESERIES_TOOL_NAMES = {
     "run_cointegration_test",
     "run_granger_causality",
     "run_arima",
+    "run_var",
+    "run_vecm",
 }
 
 
@@ -118,6 +123,13 @@ def test_registry_lists_timeseries_methods() -> None:
     assert methods["granger_causality"].r_reference == "lmtest::grangertest"
     assert methods["arima"].r_reference == "forecast::Arima"
     assert methods["arima"].reference_impl == "statsmodels.tsa.arima.model.ARIMA"
+    assert methods["var"].r_reference == "vars::VAR"
+    assert (
+        methods["var"].reference_impl
+        == "statsmodels.tsa.vector_ar.var_model.VAR"
+    )
+    assert methods["vecm"].r_reference == "urca::ca.jo"
+    assert methods["vecm"].reference_impl == "statsmodels.tsa.vector_ar.vecm.VECM"
 
 
 def test_codegen_registry_covers_timeseries_methods() -> None:
@@ -166,6 +178,17 @@ def test_codegen_registry_covers_timeseries_methods() -> None:
             "order": [1, 1, 1],
             "seasonal_order": None,
             "exog": None,
+        },
+        "var": {
+            "time": "date",
+            "variables": ["cause", "effect"],
+            "max_lag": 2,
+        },
+        "vecm": {
+            "time": "date",
+            "variables": ["x", "y"],
+            "coint_rank": 1,
+            "k_ar_diff": 1,
         },
     }
     for method_id, params in params_by_method.items():
@@ -305,6 +328,29 @@ def test_timeseries_tools_exposed_and_dispatched(
     assert isinstance(sarimax_result, AnalysisResult)
     assert sarimax_result.model_metrics["exog"] == ["cause"]
 
+    var_result = execute_tool(
+        "run_var",
+        {"time": "date", "variables": ["cause", "effect"], "max_lag": 2},
+        df=ts_multi_df,
+    )
+    assert isinstance(var_result, AnalysisResult)
+    assert var_result.method == "var"
+    assert var_result.model_metrics["max_lag"] == 2
+
+    vecm_result = execute_tool(
+        "run_vecm",
+        {
+            "time": "date",
+            "variables": ["x", "y"],
+            "coint_rank": 1,
+            "k_ar_diff": 1,
+        },
+        df=ts_multi_df,
+    )
+    assert isinstance(vecm_result, AnalysisResult)
+    assert vecm_result.method == "vecm"
+    assert vecm_result.model_metrics["coint_rank"] == 1
+
     with pytest.raises(ValueError, match="DataFrame"):
         execute_tool(
             "run_stl_decomposition",
@@ -335,6 +381,19 @@ def test_timeseries_tools_exposed_and_dispatched(
             {"time": "date", "cause": "cause", "effect": "effect", "max_lag": 1},
         ),
         ("run_arima", {"time": "date", "value": "value", "order": [1, 0, 0]}),
+        (
+            "run_var",
+            {"time": "date", "variables": ["cause", "effect"], "max_lag": 1},
+        ),
+        (
+            "run_vecm",
+            {
+                "time": "date",
+                "variables": ["x", "y"],
+                "coint_rank": 1,
+                "k_ar_diff": 1,
+            },
+        ),
     ]:
         with pytest.raises(ValueError, match="DataFrame"):
             execute_tool(tool_name, arguments, df=None)
@@ -350,6 +409,8 @@ def test_timeseries_tools_exposed_and_dispatched(
         "cointegration_test",
         "granger_causality",
         "arima",
+        "var",
+        "vecm",
     ],
 )
 def test_generated_timeseries_code_runs_standalone(
@@ -391,6 +452,16 @@ def test_generated_timeseries_code_runs_standalone(
         )
         source_df = ts_multi_df
         expected_token = "Lag 1"
+    elif case_id == "var":
+        result = run_var(ts_multi_df, "date", ["cause", "effect"], max_lag=2)
+        source_df = ts_multi_df
+        expected_token = "Modèle VAR ajusté"
+    elif case_id == "vecm":
+        result = run_vecm(
+            ts_multi_df, "date", ["x", "y"], coint_rank=1, k_ar_diff=1
+        )
+        source_df = ts_multi_df
+        expected_token = "Modèle VECM ajusté"
     else:
         result = run_arima(ts_df, "date", "value", order=(1, 1, 0))
         source_df = ts_df
