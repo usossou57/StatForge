@@ -998,6 +998,81 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             }
         }
     },
+    # ── Panel / Économétrie (Phase 22 T22.8) ────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_panel_fixed_effects",
+            "description": "Modèle panel à effets fixes (within) via linearmodels. Erreurs robustes/clusterisées par entité en option.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string", "description": "Colonne identifiant l'entité"},
+                    "time": {"type": "string", "description": "Colonne temporelle/période"},
+                    "outcome": {"type": "string", "description": "Variable dépendante numérique"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Prédicteurs numériques"},
+                    "cov_type": {"type": "string", "default": "unadjusted", "description": "unadjusted, robust ou clustered"},
+                    "cluster_entity": {"type": "boolean", "default": False, "description": "Clusteriser les erreurs par entité"}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_panel_random_effects",
+            "description": "Modèle panel à effets aléatoires via linearmodels.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "cov_type": {"type": "string", "default": "unadjusted"},
+                    "cluster_entity": {"type": "boolean", "default": False}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_first_difference",
+            "description": "Modèle panel en premières différences via linearmodels.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "cov_type": {"type": "string", "default": "unadjusted"},
+                    "cluster_entity": {"type": "boolean", "default": False}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_hausman_test",
+            "description": "Test de Hausman FE vs RE (statistique calculée à partir des estimations FE/RE ; exception documentée, linearmodels ne fournit pas ce test).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "entity": {"type": "string"},
+                    "time": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+                },
+                "required": ["entity", "time", "outcome", "predictors"]
+            }
+        }
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1057,6 +1132,10 @@ _TOOLS_REQUIRING_DF = [
     "run_unobserved_components",
     "run_forecast_series",
     "run_backtest",
+    "run_panel_fixed_effects",
+    "run_panel_random_effects",
+    "run_first_difference",
+    "run_hausman_test",
 ]
 
 
@@ -1488,6 +1567,56 @@ def execute_tool(
             horizon=arguments["horizon"],
             step=arguments["step"],
             model_params=arguments.get("model_params"),
+        )
+
+    if name == "run_panel_fixed_effects":
+        from app.econometrics.panel import run_panel_fixed_effects
+
+        return run_panel_fixed_effects(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            cov_type=arguments.get("cov_type", "unadjusted"),
+            cluster_entity=bool(arguments.get("cluster_entity", False)),
+        )
+
+    if name == "run_panel_random_effects":
+        from app.econometrics.panel import run_panel_random_effects
+
+        return run_panel_random_effects(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            cov_type=arguments.get("cov_type", "unadjusted"),
+            cluster_entity=bool(arguments.get("cluster_entity", False)),
+        )
+
+    if name == "run_first_difference":
+        from app.econometrics.panel import run_first_difference
+
+        return run_first_difference(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            cov_type=arguments.get("cov_type", "unadjusted"),
+            cluster_entity=bool(arguments.get("cluster_entity", False)),
+        )
+
+    if name == "run_hausman_test":
+        from app.econometrics.panel import run_hausman_test
+
+        return run_hausman_test(
+            df=df,
+            entity=arguments["entity"],
+            time=arguments["time"],
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────

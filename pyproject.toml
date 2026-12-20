@@ -45,6 +45,9 @@ survival = [
 timeseries = [
     "arch>=9.0.0",
 ]
+econometrics = [
+    "linearmodels>=7.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]

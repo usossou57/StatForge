@@ -77,6 +77,10 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "run_unobserved_components" in tool_names
     assert "run_forecast_series" in tool_names
     assert "run_backtest" in tool_names
+    assert "run_panel_fixed_effects" in tool_names
+    assert "run_panel_random_effects" in tool_names
+    assert "run_first_difference" in tool_names
+    assert "run_hausman_test" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:
