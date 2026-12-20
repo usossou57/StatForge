@@ -114,7 +114,7 @@ def run_cfa(
             confidence_intervals[term] = (est - 1.96 * se, est + 1.96 * se)
     
     # Métriques d'ajustement
-    model_metrics = {
+    model_metrics: dict[str, Any] = {
         "method_family": "sem",
         "model_type": "cfa",
         "estimator": estimator,
@@ -294,7 +294,7 @@ def run_sem(
             est = float(estimates[term])
             confidence_intervals[term] = (est - 1.96 * se, est + 1.96 * se)
     
-    model_metrics = {
+    model_metrics: dict[str, Any] = {
         "method_family": "sem",
         "model_type": "sem",
         "estimator": estimator,

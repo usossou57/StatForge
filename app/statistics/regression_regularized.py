@@ -63,8 +63,8 @@ def run_ridge_regression(
     if outcome not in df.columns:
         raise ValueError(f"La variable '{outcome}' n'existe pas dans le DataFrame.")
 
-    X = df[predictors].values
-    y = df[outcome].values
+    X = np.asarray(df[predictors], dtype=float)
+    y = np.asarray(df[outcome], dtype=float)
 
     # Standardisation optionnelle
     if standardize:
@@ -214,8 +214,8 @@ def run_lasso_regression(
     if outcome not in df.columns:
         raise ValueError(f"La variable '{outcome}' n'existe pas dans le DataFrame.")
 
-    X = df[predictors].values
-    y = df[outcome].values
+    X = np.asarray(df[predictors], dtype=float)
+    y = np.asarray(df[outcome], dtype=float)
 
     # Standardisation optionnelle
     if standardize:
@@ -367,8 +367,8 @@ def run_elastic_net_regression(
     if outcome not in df.columns:
         raise ValueError(f"La variable '{outcome}' n'existe pas dans le DataFrame.")
 
-    X = df[predictors].values
-    y = df[outcome].values
+    X = np.asarray(df[predictors], dtype=float)
+    y = np.asarray(df[outcome], dtype=float)
 
     # Standardisation optionnelle
     if standardize:

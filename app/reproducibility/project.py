@@ -297,6 +297,7 @@ def replay_analysis(
 
     Raises:
         ValueError: Si les variables nécessaires ne sont pas disponibles.
+        TypeError: Si l'outil exécuté ne retourne pas un AnalysisResult.
     """
     # Normalisation du nom de la méthode
     method_name = project.proposed_method
@@ -304,6 +305,7 @@ def replay_analysis(
         method_name = f"run_{method_name}"
 
     # ── Préparation des arguments selon la méthode ──────────────────────
+    arguments: dict[str, Any]
     if method_name == "run_chi_square":
         # CORRECTION : combiner outcome_variable + predictor_variables
         # car le LLM peut avoir mis la 1ère variable dans outcome_variable
@@ -359,6 +361,11 @@ def replay_analysis(
         arguments=arguments,
         df=df,
     )
+
+    if not isinstance(result, AnalysisResult):
+        raise TypeError(
+            f"Le rejeu de la méthode '{method_name}' n'a pas produit un AnalysisResult."
+        )
 
     return result
 

@@ -47,14 +47,13 @@ MDS_SPEC = MethodSpec(
 )
 
 
-def _generate_mds_code(
-    df_var: str,
-    variables: list[str] | None,
-    n_components: int,
-    metric: bool,
-    dissimilarity: str,
-    standardize: bool,
-) -> str:
+def _generate_mds_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = params.get("variables")
+    n_components = int(params.get("n_components", 2))
+    metric = bool(params.get("metric", True))
+    dissimilarity = str(params.get("dissimilarity", "euclidean"))
+    standardize = bool(params.get("standardize", True))
     dissimilarity_str = f'"{dissimilarity}"' if dissimilarity != "precomputed" else '"precomputed"'
     # Use format() to avoid nested f-string issues
     template = """import pandas as pd
@@ -195,7 +194,15 @@ def run_mds(
         }
     }
     
-    generated_code = _generate_mds_code("df", variables, n_components, metric, dissimilarity, standardize)
+    generated_code = _generate_mds_code(
+        {
+            "variables": variables,
+            "n_components": n_components,
+            "metric": metric,
+            "dissimilarity": dissimilarity,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_other_diagnostics(
         method="mds",
@@ -252,13 +259,12 @@ CCA_SPEC = MethodSpec(
 )
 
 
-def _generate_cca_code(
-    df_var: str,
-    x_vars: list[str],
-    y_vars: list[str],
-    n_components: int | None,
-    standardize: bool,
-) -> str:
+def _generate_cca_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    x_vars = list(params["x_vars"])
+    y_vars = list(params["y_vars"])
+    n_components = params.get("n_components")
+    standardize = bool(params.get("standardize", True))
     n_comp_str = "None" if n_components is None else str(n_components)
     return f"""import pandas as pd
 import numpy as np
@@ -407,7 +413,14 @@ def run_cca(
         }
     }
     
-    generated_code = _generate_cca_code("df", x_vars, y_vars, n_components, standardize)
+    generated_code = _generate_cca_code(
+        {
+            "x_vars": x_vars,
+            "y_vars": y_vars,
+            "n_components": n_components,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_other_diagnostics(
         method="cca",
@@ -463,13 +476,12 @@ PLS_SPEC = MethodSpec(
 )
 
 
-def _generate_pls_code(
-    df_var: str,
-    x_vars: list[str],
-    y_vars: list[str],
-    n_components: int | None,
-    standardize: bool,
-) -> str:
+def _generate_pls_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    x_vars = list(params["x_vars"])
+    y_vars = list(params["y_vars"])
+    n_components = params.get("n_components")
+    standardize = bool(params.get("standardize", True))
     n_comp_str = "None" if n_components is None else str(n_components)
     return f"""import pandas as pd
 import numpy as np
@@ -612,7 +624,14 @@ def run_pls_regression(
         }
     }
     
-    generated_code = _generate_pls_code("df", x_vars, y_vars, n_components, standardize)
+    generated_code = _generate_pls_code(
+        {
+            "x_vars": x_vars,
+            "y_vars": y_vars,
+            "n_components": n_components,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_other_diagnostics(
         method="pls",
@@ -667,12 +686,11 @@ ICA_SPEC = MethodSpec(
 )
 
 
-def _generate_ica_code(
-    df_var: str,
-    variables: list[str],
-    n_components: int | None,
-    standardize: bool,
-) -> str:
+def _generate_ica_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_components = params.get("n_components")
+    standardize = bool(params.get("standardize", True))
     n_comp_str = "None" if n_components is None else str(n_components)
     return f"""import pandas as pd
 import numpy as np
@@ -784,7 +802,13 @@ def run_ica(
         }
     }
     
-    generated_code = _generate_ica_code("df", variables, n_components, standardize)
+    generated_code = _generate_ica_code(
+        {
+            "variables": variables,
+            "n_components": n_components,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_other_diagnostics(
         method="ica",
@@ -839,12 +863,11 @@ PROCRUSTES_SPEC = MethodSpec(
 )
 
 
-def _generate_procrustes_code(
-    df_var: str,
-    x_vars: list[str],
-    y_vars: list[str],
-    standardize: bool,
-) -> str:
+def _generate_procrustes_code(params: dict[str, Any]) -> str:
+    df_var = str(params.get("df_var", "df"))
+    x_vars = list(params["x_vars"])
+    y_vars = list(params["y_vars"])
+    standardize = bool(params.get("standardize", True))
     return f"""import pandas as pd
 import numpy as np
 from scipy.linalg import orthogonal_procrustes
@@ -956,7 +979,13 @@ def run_procrustes(
         }
     }
     
-    generated_code = _generate_procrustes_code("df", x_vars, y_vars, standardize)
+    generated_code = _generate_procrustes_code(
+        {
+            "x_vars": x_vars,
+            "y_vars": y_vars,
+            "standardize": standardize,
+        }
+    )
     
     diagnostics = run_all_other_diagnostics(
         method="procrustes",

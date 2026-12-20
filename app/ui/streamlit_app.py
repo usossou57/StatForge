@@ -10,10 +10,12 @@ from __future__ import annotations
 import os
 import tempfile
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 import streamlit as st
 
+from app.data.models import DataDictionary
 from app.data.profiling import build_data_dictionary, profile_dataset
 
 
@@ -365,8 +367,8 @@ elif st.session_state["current_page"] == "analyse":
         )
         st.stop()
 
-    df = st.session_state.get("df")
-    data_dictionary = st.session_state.get("data_dictionary")
+    df = cast(pd.DataFrame, st.session_state.get("df"))
+    data_dictionary = cast(DataDictionary, st.session_state.get("data_dictionary"))
 
     if df is None or data_dictionary is None:
         st.error(
@@ -704,7 +706,7 @@ elif st.session_state["current_page"] == "rapport":
     # Récupération défensive des variables au début de la page Rapport
     result = st.session_state["current_result"]
     dataset_name = st.session_state.get("dataset_name", "Inconnu")
-    df = st.session_state.get("df")
+    df = cast(pd.DataFrame, st.session_state.get("df"))
     temp_file_path = st.session_state.get("temp_file_path")
     file_extension = st.session_state.get("file_extension", ".csv")
 
@@ -937,8 +939,8 @@ elif st.session_state["current_page"] == "rapport":
                 status="success",
             )
 
-            with open(project_path, "r", encoding="utf-8") as f:
-                project_json = f.read()
+            with open(project_path, "r", encoding="utf-8") as project_file_handle:
+                project_json = project_file_handle.read()
 
             st.download_button(
                 label="📥 Télécharger le projet (JSON)",
@@ -1013,8 +1015,14 @@ elif st.session_state["current_page"] == "rapport":
                 )
 
             # Rejeu
+            loc_df = st.session_state.get("df")
+            if loc_df is None:
+                st.error("❌ Données manquantes pour le rejeu de l'analyse.")
+                st.stop()
             with st.spinner("Rejeu de l'analyse..."):
-                replayed_result = replay_analysis(project, loc_df)
+                replayed_result = replay_analysis(
+                    project, cast(pd.DataFrame, loc_df)
+                )
 
             st.success("✅ Analyse rejouée avec succès !")
 

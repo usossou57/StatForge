@@ -40,14 +40,13 @@ EFA_SPEC = MethodSpec(
 )
 
 
-def _generate_efa_code(
-    df_var: str,
-    variables: list[str],
-    n_factors: int | None,
-    rotation: str,
-    method: str,
-) -> str:
+def _generate_efa_code(params: dict[str, Any]) -> str:
     """Génère le code Python reproductible pour l'AFE."""
+    df_var = str(params.get("df_var", "df"))
+    variables = list(params["variables"])
+    n_factors = params.get("n_factors")
+    rotation = params.get("rotation", "varimax")
+    method = str(params.get("method", "ml"))
     n_factors_str = "None" if n_factors is None else str(n_factors)
     return f"""import pandas as pd
 import numpy as np
@@ -264,7 +263,14 @@ def run_efa(
         }
     }
     
-    generated_code = _generate_efa_code("df", variables, n_factors, rotation, method)
+    generated_code = _generate_efa_code(
+        {
+            "variables": variables,
+            "n_factors": n_factors,
+            "rotation": rotation,
+            "method": method,
+        }
+    )
     
     # Diagnostics multivariés (T20.9)
     diagnostics = run_all_efa_diagnostics(
