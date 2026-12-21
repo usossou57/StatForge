@@ -45,8 +45,8 @@ def _variables_summary(data_dictionary: DataDictionary) -> str:
     return "\n".join(lines)
 
 
-def validate_plan(plan: AnalysisPlan) -> AnalysisPlan:
-    """Vérifie que la méthode proposée existe dans le registre."""
+def validate_plan(plan: AnalysisPlan, data_dictionary: DataDictionary | None = None) -> AnalysisPlan:
+    """Vérifie que la méthode proposée existe dans le registre et que les variables existent."""
     try:
         get_method(plan.proposed_method)
     except KeyError as exc:
@@ -61,6 +61,14 @@ def validate_plan(plan: AnalysisPlan) -> AnalysisPlan:
                 f"Méthodes connues (extrait) : {known[:20]}"
             ) from exc
         plan.proposed_method = normalized
+
+    if data_dictionary is not None:
+        known_vars = set(data_dictionary.variables.keys())
+        missing = [v for v in [plan.outcome_variable, *plan.predictor_variables] if v not in known_vars]
+        if missing:
+            raise InvalidMethodInputError(
+                f"Variable(s) inconnue(s) dans le dictionnaire de données : {missing}"
+            )
     return plan
 
 
@@ -124,7 +132,7 @@ def build_analysis_plan(
     # Étape 1 : sélection méthode (catalogue compact uniquement)
     selected_method, direct_plan = _choose_method_or_plan(question, data_dictionary, llm, catalog)
     if direct_plan is not None:
-        return validate_plan(direct_plan)
+        return validate_plan(direct_plan, data_dictionary)
 
     # Étape 2 : schéma détaillé de la méthode choisie uniquement
     detailed_schema = get_tool_spec(selected_method or "")
@@ -159,13 +167,13 @@ Propose un plan d'analyse structuré en respectant le schéma JSON attendu."""
     )
 
     if response.structured_output and isinstance(response.structured_output, AnalysisPlan):
-        return validate_plan(response.structured_output)
+        return validate_plan(response.structured_output, data_dictionary)
 
     if response.text:
         try:
             clean_text = _extract_json(response.text)
             plan = AnalysisPlan.model_validate_json(clean_text)
-            return validate_plan(plan)
+            return validate_plan(plan, data_dictionary)
         except Exception as e:
             raise ValueError(
                 f"Le LLM n'a pas retourné un plan d'analyse valide. Erreur : {e}. "

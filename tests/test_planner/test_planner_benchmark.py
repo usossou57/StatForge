@@ -1,4 +1,4 @@
-"""Benchmark du planner sur 20 questions de recherche réelles."""
+"""Benchmark du planner sur 40 questions de recherche (T27.3)."""
 
 import json
 import os
@@ -88,6 +88,12 @@ def comprehensive_data_dictionary() -> DataDictionary:
             ),
             "sales": Variable(
                 name="sales", dtype="numeric", semantic_type="continuous"
+            ),
+            "time_to_relapse": Variable(
+                name="time_to_relapse", dtype="numeric", semantic_type="continuous"
+            ),
+            "survival_time": Variable(
+                name="survival_time", dtype="numeric", semantic_type="continuous"
             ),
             "advertising_spend": Variable(
                 name="advertising_spend", dtype="numeric", semantic_type="continuous"
@@ -292,7 +298,7 @@ def test_benchmark_planner_success_rate(
     comprehensive_data_dictionary: DataDictionary,
     llm_provider: LLMProvider,
 ) -> None:
-    """Mesure le taux de succès du planner sur 20 questions de recherche."""
+    """Mesure le taux de succès du planner sur 40 questions de recherche."""
     successful_plans = 0
     correct_methods = 0
     correct_outcomes = 0
@@ -385,12 +391,12 @@ def test_benchmark_planner_success_rate(
             print(f"  Question {r['id']} : {r['error'][:100]}...")
     print(f"{'=' * 60}\n")
 
-    # Assertions conformes à la spec (Phase 8 : ≥ 75% de plans corrects)
-    assert success_rate >= 0.75, (
-        f"Taux de succès trop bas : {success_rate:.1%} (minimum 75%)"
+    # Assertions conformes à la spec (T27.3 : >= 80% méthode pertinente)
+    assert method_accuracy >= 0.80, (
+        f"Précision méthode trop basse : {method_accuracy:.1%} (minimum 80%)"
     )
-    assert method_accuracy >= 0.70, (
-        f"Précision méthode trop basse : {method_accuracy:.1%} (minimum 70%)"
+    assert outcome_accuracy >= 0.80, (
+        f"Précision outcome trop basse : {outcome_accuracy:.1%} (minimum 80%)"
     )
 
 

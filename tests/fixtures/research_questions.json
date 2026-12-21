@@ -5,7 +5,10 @@
     "expected_design": "predictive",
     "expected_method": "linear_regression",
     "expected_outcome": "income",
-    "expected_predictors": ["age", "education"],
+    "expected_predictors": [
+      "age",
+      "education"
+    ],
     "complexity": "medium"
   },
   {
@@ -14,7 +17,9 @@
     "expected_design": "associative",
     "expected_method": "logistic_regression",
     "expected_outcome": "management_position",
-    "expected_predictors": ["gender"],
+    "expected_predictors": [
+      "gender"
+    ],
     "complexity": "low"
   },
   {
@@ -23,7 +28,9 @@
     "expected_design": "comparative",
     "expected_method": "anova",
     "expected_outcome": "satisfaction_score",
-    "expected_predictors": ["treatment_group"],
+    "expected_predictors": [
+      "treatment_group"
+    ],
     "complexity": "low"
   },
   {
@@ -32,7 +39,9 @@
     "expected_design": "associative",
     "expected_method": "chi_square",
     "expected_outcome": "lung_cancer",
-    "expected_predictors": ["smoking_status"],
+    "expected_predictors": [
+      "smoking_status"
+    ],
     "complexity": "low"
   },
   {
@@ -41,7 +50,11 @@
     "expected_design": "predictive",
     "expected_method": "logistic_regression",
     "expected_outcome": "exam_success",
-    "expected_predictors": ["study_hours", "attendance", "previous_gpa"],
+    "expected_predictors": [
+      "study_hours",
+      "attendance",
+      "previous_gpa"
+    ],
     "complexity": "high"
   },
   {
@@ -50,7 +63,9 @@
     "expected_design": "comparative",
     "expected_method": "t_test",
     "expected_outcome": "test_score",
-    "expected_predictors": ["school"],
+    "expected_predictors": [
+      "school"
+    ],
     "complexity": "low"
   },
   {
@@ -59,7 +74,11 @@
     "expected_design": "predictive",
     "expected_method": "linear_regression",
     "expected_outcome": "price",
-    "expected_predictors": ["surface_area", "num_rooms", "location"],
+    "expected_predictors": [
+      "surface_area",
+      "num_rooms",
+      "location"
+    ],
     "complexity": "high"
   },
   {
@@ -68,7 +87,9 @@
     "expected_design": "associative",
     "expected_method": "logistic_regression",
     "expected_outcome": "diabetes_type2",
-    "expected_predictors": ["exercise_frequency"],
+    "expected_predictors": [
+      "exercise_frequency"
+    ],
     "complexity": "medium"
   },
   {
@@ -77,7 +98,9 @@
     "expected_design": "associative",
     "expected_method": "chi_square",
     "expected_outcome": "happiness_level",
-    "expected_predictors": ["marital_status"],
+    "expected_predictors": [
+      "marital_status"
+    ],
     "complexity": "medium"
   },
   {
@@ -86,7 +109,11 @@
     "expected_design": "predictive",
     "expected_method": "multinomial_logistic_regression",
     "expected_outcome": "transport_mode",
-    "expected_predictors": ["age", "income", "commute_distance"],
+    "expected_predictors": [
+      "age",
+      "income",
+      "commute_distance"
+    ],
     "complexity": "high"
   },
   {
@@ -95,7 +122,9 @@
     "expected_design": "comparative",
     "expected_method": "anova",
     "expected_outcome": "math_score",
-    "expected_predictors": ["teaching_method"],
+    "expected_predictors": [
+      "teaching_method"
+    ],
     "complexity": "medium"
   },
   {
@@ -104,7 +133,11 @@
     "expected_design": "predictive",
     "expected_method": "linear_regression",
     "expected_outcome": "cognitive_score",
-    "expected_predictors": ["sleep_hours", "age", "gender"],
+    "expected_predictors": [
+      "sleep_hours",
+      "age",
+      "gender"
+    ],
     "complexity": "high"
   },
   {
@@ -113,7 +146,9 @@
     "expected_design": "comparative",
     "expected_method": "chi_square",
     "expected_outcome": "recovery_status",
-    "expected_predictors": ["treatment_type"],
+    "expected_predictors": [
+      "treatment_type"
+    ],
     "complexity": "low"
   },
   {
@@ -122,7 +157,11 @@
     "expected_design": "predictive",
     "expected_method": "logistic_regression",
     "expected_outcome": "dropout",
-    "expected_predictors": ["family_income", "parental_education", "student_motivation"],
+    "expected_predictors": [
+      "family_income",
+      "parental_education",
+      "student_motivation"
+    ],
     "complexity": "high"
   },
   {
@@ -131,7 +170,9 @@
     "expected_design": "comparative",
     "expected_method": "anova",
     "expected_outcome": "blood_pressure",
-    "expected_predictors": ["age_group"],
+    "expected_predictors": [
+      "age_group"
+    ],
     "complexity": "medium"
   },
   {
@@ -140,7 +181,9 @@
     "expected_design": "associative",
     "expected_method": "logistic_regression",
     "expected_outcome": "cardiovascular_disease",
-    "expected_predictors": ["mediterranean_diet"],
+    "expected_predictors": [
+      "mediterranean_diet"
+    ],
     "complexity": "medium"
   },
   {
@@ -149,7 +192,11 @@
     "expected_design": "predictive",
     "expected_method": "multinomial_logistic_regression",
     "expected_outcome": "customer_satisfaction",
-    "expected_predictors": ["service_quality", "wait_time", "price"],
+    "expected_predictors": [
+      "service_quality",
+      "wait_time",
+      "price"
+    ],
     "complexity": "high"
   },
   {
@@ -158,7 +205,9 @@
     "expected_design": "comparative",
     "expected_method": "t_test",
     "expected_outcome": "productivity_score",
-    "expected_predictors": ["work_location"],
+    "expected_predictors": [
+      "work_location"
+    ],
     "complexity": "low"
   },
   {
@@ -167,7 +216,12 @@
     "expected_design": "predictive",
     "expected_method": "multinomial_logistic_regression",
     "expected_outcome": "political_choice",
-    "expected_predictors": ["age", "education", "income", "region"],
+    "expected_predictors": [
+      "age",
+      "education",
+      "income",
+      "region"
+    ],
     "complexity": "high"
   },
   {
@@ -176,7 +230,227 @@
     "expected_design": "predictive",
     "expected_method": "linear_regression",
     "expected_outcome": "sales",
-    "expected_predictors": ["advertising_spend", "season"],
+    "expected_predictors": [
+      "advertising_spend",
+      "season"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 21,
+    "question": "Le temps jusqu'à la rechute diffère-t-il selon le groupe de traitement ?",
+    "expected_design": "comparative",
+    "expected_method": "kaplan_meier",
+    "expected_outcome": "time_to_relapse",
+    "expected_predictors": [
+      "treatment_group"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 22,
+    "question": "Le traitement réduit-il le risque de décès après ajustement sur l'âge ?",
+    "expected_design": "associative",
+    "expected_method": "cox_ph",
+    "expected_outcome": "survival_time",
+    "expected_predictors": [
+      "treatment_group",
+      "age"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 23,
+    "question": "La série des ventes mensuelles présente-t-elle une tendance saisonnière ?",
+    "expected_design": "descriptive",
+    "expected_method": "stl_decomposition",
+    "expected_outcome": "sales",
+    "expected_predictors": [],
+    "complexity": "simple"
+  },
+  {
+    "id": 24,
+    "question": "Les ventes sont-elles stationnaires dans le temps ?",
+    "expected_design": "descriptive",
+    "expected_method": "adf_test",
+    "expected_outcome": "sales",
+    "expected_predictors": [],
+    "complexity": "simple"
+  },
+  {
+    "id": 25,
+    "question": "Peut-on prévoir les ventes des 6 prochains mois à partir de l'historique ?",
+    "expected_design": "predictive",
+    "expected_method": "arima",
+    "expected_outcome": "sales",
+    "expected_predictors": [],
+    "complexity": "medium"
+  },
+  {
+    "id": 26,
+    "question": "L'augmentation des dépenses publicitaires Granger-cause-t-elle les ventes ?",
+    "expected_design": "associative",
+    "expected_method": "granger_causality",
+    "expected_outcome": "sales",
+    "expected_predictors": [
+      "advertising_spend"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 27,
+    "question": "Existe-t-il une cointégration entre les ventes et les dépenses publicitaires ?",
+    "expected_design": "associative",
+    "expected_method": "cointegration_test",
+    "expected_outcome": "sales",
+    "expected_predictors": [
+      "advertising_spend"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 28,
+    "question": "Le nombre d'heures d'étude prédit-il la note au test en contrôlant l'assiduité ?",
+    "expected_design": "predictive",
+    "expected_method": "linear_regression",
+    "expected_outcome": "test_score",
+    "expected_predictors": [
+      "study_hours",
+      "attendance"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 29,
+    "question": "Peut-on prédire le décrochage scolaire à partir de l'assiduité et des notes précédentes ?",
+    "expected_design": "predictive",
+    "expected_method": "logistic_regression",
+    "expected_outcome": "dropout",
+    "expected_predictors": [
+      "attendance",
+      "previous_gpa"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 30,
+    "question": "Le type de traitement influence-t-il le score cognitif ?",
+    "expected_design": "comparative",
+    "expected_method": "anova",
+    "expected_outcome": "cognitive_score",
+    "expected_predictors": [
+      "treatment_group"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 31,
+    "question": "Existe-t-il une association entre le mode de transport et la localisation ?",
+    "expected_design": "associative",
+    "expected_method": "chi_square",
+    "expected_outcome": "transport_mode",
+    "expected_predictors": [
+      "location"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 32,
+    "question": "Le score de productivité diffère-t-il entre les personnes qui télétravaillent et celles qui ne le font pas ?",
+    "expected_design": "comparative",
+    "expected_method": "t_test",
+    "expected_outcome": "productivity_score",
+    "expected_predictors": [
+      "management_position"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 33,
+    "question": "Les scores de mathématiques diffèrent-ils selon la méthode d'enseignement ?",
+    "expected_design": "comparative",
+    "expected_method": "anova",
+    "expected_outcome": "math_score",
+    "expected_predictors": [
+      "teaching_method"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 34,
+    "question": "La corrélation entre le revenu et les dépenses publicitaires est-elle significative ?",
+    "expected_design": "associative",
+    "expected_method": "run_correlation",
+    "expected_outcome": "income",
+    "expected_predictors": [
+      "advertising_spend"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 35,
+    "question": "Le niveau de satisfaction dépend-il du type de traitement reçu ?",
+    "expected_design": "associative",
+    "expected_method": "chi_square",
+    "expected_outcome": "satisfaction",
+    "expected_predictors": [
+      "treatment_type"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 36,
+    "question": "Les ventes peuvent-elles être modélisées par un lissage exponentiel de Holt-Winters ?",
+    "expected_design": "predictive",
+    "expected_method": "holt_winters",
+    "expected_outcome": "sales",
+    "expected_predictors": [],
+    "complexity": "medium"
+  },
+  {
+    "id": 37,
+    "question": "Le revenu prédit-il la probabilité d'occuper un poste de management ?",
+    "expected_design": "predictive",
+    "expected_method": "logistic_regression",
+    "expected_outcome": "management_position",
+    "expected_predictors": [
+      "income",
+      "age"
+    ],
+    "complexity": "medium"
+  },
+  {
+    "id": 38,
+    "question": "Y a-t-il une différence de pression artérielle entre fumeurs et non-fumeurs ?",
+    "expected_design": "comparative",
+    "expected_method": "t_test",
+    "expected_outcome": "blood_pressure",
+    "expected_predictors": [
+      "smoking_status"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 39,
+    "question": "La note au test diffère-t-elle selon l'école fréquentée ?",
+    "expected_design": "comparative",
+    "expected_method": "t_test",
+    "expected_outcome": "test_score",
+    "expected_predictors": [
+      "school"
+    ],
+    "complexity": "simple"
+  },
+  {
+    "id": 40,
+    "question": "Le risque de maladie cardiovasculaire augmente-t-il avec l'âge et la pression artérielle ?",
+    "expected_design": "predictive",
+    "expected_method": "logistic_regression",
+    "expected_outcome": "cardiovascular_disease",
+    "expected_predictors": [
+      "age",
+      "blood_pressure"
+    ],
     "complexity": "medium"
   }
 ]
