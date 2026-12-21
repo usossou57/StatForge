@@ -186,6 +186,40 @@ _UTILITY_TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_aft",
+            "description": "Modèle de survie paramétrique accéléré (AFT).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time_col": {"type": "string"},
+                    "event_col": {"type": "string"},
+                    "predictors": {"type": "array", "items": {"type": "string"}},
+                    "distribution": {"type": "string"},
+                },
+                "required": ["time_col", "event_col", "predictors"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_cumulative_incidence",
+            "description": "Incidence cumulée en risques concurrents.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "time_col": {"type": "string"},
+                    "event_col": {"type": "string"},
+                    "event_of_interest": {"type": "integer"},
+                    "group_col": {"type": ["string", "null"]},
+                },
+                "required": ["time_col", "event_col", "event_of_interest"],
+            },
+        },
+    },
 ]
 
 
