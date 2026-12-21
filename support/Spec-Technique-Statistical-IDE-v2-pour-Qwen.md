@@ -1187,7 +1187,7 @@ git tag v1.1.0 && git tag v1.2.0 && git tag v1.3.0 && git tag v2.0.0 && git push
 - ✅ Phase 22 : séries, panel, IV validés ; backtesting sans fuite temporelle
 - ✅ Phase 23 : enquêtes à plan complexe et méta-analyse validées contre R — **jalon V2-beta (v1.2.0)**
 - ✅ Phase 24 : méthodes causales retrouvent l'effet simulé ; hypothèses d'identification affichées
-- [ ] Phase 25 : pipelines ML reproductibles, sans fuite, interprétabilité échantillonnée
+- ✅ Phase 25 : pipelines ML reproductibles, sans fuite, interprétabilité échantillonnée
 - [ ] Phase 26 : Word, LaTeX, PDF et notebook produits pour 5 méthodes
 - [ ] Phase 27 : planner ≥ 75 % sur 40 questions, schémas générés pour chaque méthode, aucun microdonnée envoyée au LLM — **jalon V2-RC (v1.3.0)**
 - [ ] Phase 28 (optionnelle) : bayésien, qualité, plans d'expérience
