@@ -7,4 +7,4 @@ preuve causale.
 
 from __future__ import annotations
 
-from . import dag, did, gcomp, matching, propensity, rdd  # noqa: F401
+from . import dag, did, gcomp, matching, mediation, propensity, rdd  # noqa: F401
