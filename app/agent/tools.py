@@ -1374,6 +1374,62 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    # ── Biais de publication / méta-régression (Phase 23 T23.7) ──────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_egger_test",
+            "description": "Test d'Egger (asymétrie du funnel plot) via R metafor::regtest. Avertit si < 10 études.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "effect": {"type": "string"},
+                    "variance": {"type": ["string", "null"]},
+                    "se": {"type": ["string", "null"]},
+                    "study_labels": {"type": "string"},
+                    "method": {"type": "string", "default": "REML"},
+                },
+                "required": ["effect", "study_labels"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_trim_and_fill",
+            "description": "Trim-and-fill (biais de publication) via R metafor::trimfill. Avertit si < 10 études.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "effect": {"type": "string"},
+                    "variance": {"type": ["string", "null"]},
+                    "se": {"type": ["string", "null"]},
+                    "study_labels": {"type": "string"},
+                    "method": {"type": "string", "default": "REML"},
+                },
+                "required": ["effect", "study_labels"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_meta_regression",
+            "description": "Méta-régression avec modérateurs via R metafor::rma(mods=...). Avertit si < 10 études.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "effect": {"type": "string"},
+                    "moderators": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "variance": {"type": ["string", "null"]},
+                    "se": {"type": ["string", "null"]},
+                    "study_labels": {"type": "string"},
+                    "method": {"type": "string", "default": "REML"},
+                },
+                "required": ["effect", "moderators", "study_labels"],
+            },
+        },
+    },
     # ── Méta-analyse (Phase 23 T23.6) ────────────────────────────────
     {
         "type": "function",
@@ -1611,6 +1667,9 @@ _TOOLS_REQUIRING_DF = [
     "run_raking",
     "run_calibration",
     "run_meta_analysis",
+    "run_egger_test",
+    "run_trim_and_fill",
+    "run_meta_regression",
 ]
 
 
@@ -2248,6 +2307,17 @@ def execute_tool(
             predictors=arguments["predictors"],
             family=arguments.get("family", "gaussian"),
         )
+
+    # ── Biais de publication / méta-régression (Phase 23 T23.7) ──────
+    if name == "run_egger_test":
+        from app.meta.bias import run_egger_test
+        return run_egger_test(df=df, effect=arguments["effect"], variance=arguments.get("variance"), se=arguments.get("se"), study_labels=arguments["study_labels"], method=arguments.get("method", "REML"))
+    if name == "run_trim_and_fill":
+        from app.meta.bias import run_trim_and_fill
+        return run_trim_and_fill(df=df, effect=arguments["effect"], variance=arguments.get("variance"), se=arguments.get("se"), study_labels=arguments["study_labels"], method=arguments.get("method", "REML"))
+    if name == "run_meta_regression":
+        from app.meta.bias import run_meta_regression
+        return run_meta_regression(df=df, effect=arguments["effect"], moderators=arguments["moderators"], variance=arguments.get("variance"), se=arguments.get("se"), study_labels=arguments["study_labels"], method=arguments.get("method", "REML"))
 
     # ── Méta-analyse (Phase 23 T23.6) ────────────────────────────────
     if name == "run_meta_analysis":

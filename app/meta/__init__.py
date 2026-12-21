@@ -2,4 +2,4 @@
 
 from __future__ import annotations
 
-from . import meta_analysis  # noqa: F401
+from . import bias, meta_analysis  # noqa: F401
