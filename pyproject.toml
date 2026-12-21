@@ -52,6 +52,10 @@ causal = [
     "networkx>=3.6.1",
     "rdrobust>=2.1.2",
 ]
+ml = [
+    "imbalanced-learn>=0.14.2",
+    "shap>=0.50.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
