@@ -6,4 +6,4 @@ enquêtes et la calibration.
 
 from __future__ import annotations
 
-from . import design, estimates, models  # noqa: F401
+from . import calibration, design, estimates, models  # noqa: F401

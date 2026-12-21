@@ -1334,6 +1334,141 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    # ── Calibration des poids (Phase 23 T23.4) ───────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_poststratification",
+            "description": (
+                "Post-stratification des poids d'enquête via R "
+                "(survey::postStratify). Retourne le résumé des poids "
+                "avant/après dans model_metrics['tables']['weights_summary']."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "strata_variables": {
+                        "type": ["string", "array"],
+                        "items": {"type": "string"},
+                        "description": "Colonne(s) de post-stratification",
+                    },
+                    "population": {
+                        "type": ["object", "array"],
+                        "description": (
+                            "Effectifs de population : objet {modalité: effectif} "
+                            "pour une strate, ou liste d'enregistrements avec "
+                            "les colonnes de strates et 'Freq'."
+                        ),
+                    },
+                    "partial": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "Ignorer les strates absentes de l'échantillon",
+                    },
+                    "weight": _SURVEY_DESIGN_PROPERTIES["weight"],
+                    "strata": _SURVEY_DESIGN_PROPERTIES["strata"],
+                    "cluster": _SURVEY_DESIGN_PROPERTIES["cluster"],
+                    "fpc": _SURVEY_DESIGN_PROPERTIES["fpc"],
+                    "nest": _SURVEY_DESIGN_PROPERTIES["nest"],
+                },
+                "required": ["strata_variables", "population"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_raking",
+            "description": (
+                "Calibration des poids par raking (marges itératives) via R "
+                "(survey::rake). Les totaux des marges doivent être égaux."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "margins": {
+                        "type": "object",
+                        "description": (
+                            "Dictionnaire {variable: {modalité: total_population}}"
+                        ),
+                    },
+                    "max_iterations": {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Nombre maximal d'itérations",
+                    },
+                    "epsilon": {
+                        "type": "number",
+                        "default": 1.0,
+                        "description": "Tolérance de convergence",
+                    },
+                    "weight": _SURVEY_DESIGN_PROPERTIES["weight"],
+                    "strata": _SURVEY_DESIGN_PROPERTIES["strata"],
+                    "cluster": _SURVEY_DESIGN_PROPERTIES["cluster"],
+                    "fpc": _SURVEY_DESIGN_PROPERTIES["fpc"],
+                    "nest": _SURVEY_DESIGN_PROPERTIES["nest"],
+                },
+                "required": ["margins"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_calibration",
+            "description": (
+                "Calibration générale des poids d'enquête sur variables "
+                "auxiliaires numériques via R (survey::calibrate)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "variables": {
+                        "type": ["string", "array"],
+                        "items": {"type": "string"},
+                        "description": "Variable(s) auxiliaire(s) numérique(s)",
+                    },
+                    "population_totals": {
+                        "type": "object",
+                        "description": "Dictionnaire {variable: total_population}",
+                    },
+                    "method": {
+                        "type": "string",
+                        "enum": ["linear", "raking", "logit"],
+                        "default": "linear",
+                        "description": "Méthode de calibration",
+                    },
+                    "population_size": {
+                        "type": ["number", "null"],
+                        "description": "Taille de population cible (défaut : somme des poids initiaux)",
+                    },
+                    "bounds": {
+                        "type": ["array", "null"],
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Bornes multiplicatives pour la méthode logit",
+                    },
+                    "max_iterations": {
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Nombre maximal d'itérations",
+                    },
+                    "epsilon": {
+                        "type": "number",
+                        "default": 1e-7,
+                        "description": "Tolérance de convergence",
+                    },
+                    "weight": _SURVEY_DESIGN_PROPERTIES["weight"],
+                    "strata": _SURVEY_DESIGN_PROPERTIES["strata"],
+                    "cluster": _SURVEY_DESIGN_PROPERTIES["cluster"],
+                    "fpc": _SURVEY_DESIGN_PROPERTIES["fpc"],
+                    "nest": _SURVEY_DESIGN_PROPERTIES["nest"],
+                },
+                "required": ["variables", "population_totals"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1408,6 +1543,9 @@ _TOOLS_REQUIRING_DF = [
     "run_survey_proportion",
     "run_survey_crosstab",
     "run_survey_glm",
+    "run_poststratification",
+    "run_raking",
+    "run_calibration",
 ]
 
 
@@ -2034,6 +2172,54 @@ def execute_tool(
             outcome=arguments["outcome"],
             predictors=arguments["predictors"],
             family=arguments.get("family", "gaussian"),
+        )
+
+    # ── Calibration des poids (Phase 23 T23.4) ───────────────────────
+    if name in {
+        "run_poststratification",
+        "run_raking",
+        "run_calibration",
+    }:
+        from app.survey.calibration import (
+            run_calibration,
+            run_poststratification,
+            run_raking,
+        )
+        from app.survey.design import SurveyDesign
+
+        survey_design = SurveyDesign(
+            weight=arguments.get("weight"),
+            strata=arguments.get("strata"),
+            cluster=arguments.get("cluster"),
+            fpc=arguments.get("fpc"),
+            nest=bool(arguments.get("nest", False)),
+        )
+        if name == "run_poststratification":
+            return run_poststratification(
+                df=df,
+                design=survey_design,
+                strata=arguments["strata_variables"],
+                population=arguments["population"],
+                partial=bool(arguments.get("partial", False)),
+            )
+        if name == "run_raking":
+            return run_raking(
+                df=df,
+                design=survey_design,
+                margins=arguments["margins"],
+                max_iterations=int(arguments.get("max_iterations", 10)),
+                epsilon=float(arguments.get("epsilon", 1.0)),
+            )
+        return run_calibration(
+            df=df,
+            design=survey_design,
+            variables=arguments["variables"],
+            population_totals=arguments["population_totals"],
+            method=arguments.get("method", "linear"),
+            population_size=arguments.get("population_size"),
+            bounds=arguments.get("bounds"),
+            max_iterations=int(arguments.get("max_iterations", 50)),
+            epsilon=float(arguments.get("epsilon", 1e-7)),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
