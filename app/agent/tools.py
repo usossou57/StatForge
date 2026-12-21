@@ -1374,6 +1374,30 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    # ── Méta-analyse (Phase 23 T23.6) ────────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_meta_analysis",
+            "description": (
+                "Méta-analyse à effets fixes ou aléatoires. Effet fixe et "
+                "DerSimonian-Laird via statsmodels ; REML/autres via R (metafor::rma). "
+                "Retourne effet combiné, I², τ², Q et HIGH_HETEROGENEITY si I² > 75 %."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "effect": {"type": "string", "description": "Colonne des tailles d'effet"},
+                    "variance": {"type": ["string", "null"], "description": "Colonne des variances (ou null si se fourni)"},
+                    "se": {"type": ["string", "null"], "description": "Colonne des erreurs standard (ou null si variance fournie)"},
+                    "study_labels": {"type": "string", "description": "Colonne des identifiants d'étude"},
+                    "model": {"type": "string", "enum": ["fixed", "random"], "default": "random"},
+                    "method": {"type": "string", "default": "REML", "description": "FE/DL (Python) ou REML/PM/ML/EB/HS/SJ/HE/GENQ (R metafor)"},
+                },
+                "required": ["effect", "study_labels"],
+            },
+        },
+    },
     # ── Calibration des poids (Phase 23 T23.4) ───────────────────────
     {
         "type": "function",
@@ -1586,6 +1610,7 @@ _TOOLS_REQUIRING_DF = [
     "run_poststratification",
     "run_raking",
     "run_calibration",
+    "run_meta_analysis",
 ]
 
 
@@ -2222,6 +2247,20 @@ def execute_tool(
             outcome=arguments["outcome"],
             predictors=arguments["predictors"],
             family=arguments.get("family", "gaussian"),
+        )
+
+    # ── Méta-analyse (Phase 23 T23.6) ────────────────────────────────
+    if name == "run_meta_analysis":
+        from app.meta.meta_analysis import run_meta_analysis
+
+        return run_meta_analysis(
+            df=df,
+            effect=arguments["effect"],
+            variance=arguments.get("variance"),
+            se=arguments.get("se"),
+            study_labels=arguments["study_labels"],
+            model=arguments.get("model", "random"),
+            method=arguments.get("method", "REML"),
         )
 
     # ── Calibration des poids (Phase 23 T23.4) ───────────────────────

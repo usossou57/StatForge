@@ -672,7 +672,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T23.3 | 23 — Enquêtes et méta-analyse | Modèles pour enquêtes (svyglm) | app/survey/models.py | ✅ |
 | T23.4 | 23 — Enquêtes et méta-analyse | Calibration, post-stratification, raking | app/survey/calibration.py | ✅ |
 | T23.5 | 23 — Enquêtes et méta-analyse | Estimation de variance (linéarisation, bootstrap, jackknife) | app/survey/variance.py | ✅ |
-| T23.6 | 23 — Enquêtes et méta-analyse | Méta-analyse (effet fixe/aléatoire, I², tau², forest, funnel) | app/meta/meta_analysis.py | ⬜ |
+| T23.6 | 23 — Enquêtes et méta-analyse | Méta-analyse (effet fixe/aléatoire, I², tau², forest, funnel) | app/meta/meta_analysis.py | ✅ |
 | T23.7 | 23 — Enquêtes et méta-analyse | Biais de publication et méta-régression | app/meta/bias.py | ⬜ |
 | T23.8 | 23 — Enquêtes et méta-analyse | Tests + validation contre R — **Jalon V2-beta** | tests/test_survey/, tests/test_meta/ | ⬜ |
 | T24.1 | 24 — Causalité | DAG et ensemble d'ajustement (optionnel) | app/causal/dag.py | ⬜ |
