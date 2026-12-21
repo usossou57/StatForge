@@ -12,6 +12,7 @@ from app.reports.exporters import (
     escape_latex,
     export_report_docx,
     export_report_latex,
+    export_report_pdf,
     export_table_docx,
     export_table_latex,
 )
@@ -96,3 +97,10 @@ def test_latex_compiles(tmp_path: Path) -> None:
     proc = subprocess.run(["pdflatex", "-interaction=nonstopmode", tex_path.name], cwd=tmp_path, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stdout[-500:] + proc.stderr[-500:]
     assert (tmp_path / "report.pdf").exists()
+
+
+def test_export_report_pdf(tmp_path: Path) -> None:
+    out = tmp_path / "report.pdf"
+    export_report_pdf(_result(), out)
+    assert out.exists()
+    assert out.stat().st_size > 1000
