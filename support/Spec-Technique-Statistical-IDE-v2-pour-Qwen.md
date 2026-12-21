@@ -1179,12 +1179,12 @@ git tag v1.1.0 && git tag v1.2.0 && git tag v1.3.0 && git tag v2.0.0 && git push
 
 - ✅ Phase 15 : registre en place, méthodes V1 enregistrées, rejeu d'un `TransformLog`, import/export sur 6 formats, 1 M de lignes sous 4 Go
 - ✅ Phase 16 : rapport EDA sur 3 datasets, concordance R à 1e-6
-- [ ] Phase 17 : tests et tailles d'effet validés, 3 diagnostics d'inférence sans faux positif
-- [ ] Phase 18 : GLM, ordinale, régularisée, robuste validés ; diagnostics de régression déclenchés sur cas construits
-- [ ] Phase 19 : mixtes, GLMM, GEE validés contre R — **jalon V2-alpha (v1.1.0)**
-- [ ] Phase 20 : ACP, AFE, AFC/ACM, clustering, LDA/QDA, SEM validés ; avertissements T24 présents
-- [x] Phase 21 : KM, log-rank, Cox, AFT, risques concurrents, fiabilité validés
-- [ ] Phase 22 : séries, panel, IV validés ; backtesting sans fuite temporelle
+- ✅ Phase 17 : tests et tailles d'effet validés, 3 diagnostics d'inférence sans faux positif
+- ✅ Phase 18 : GLM, ordinale, régularisée, robuste validés ; diagnostics de régression déclenchés sur cas construits
+- ✅ Phase 19 : mixtes, GLMM, GEE validés contre R — **jalon V2-alpha (v1.1.0)**
+- ✅ Phase 20 : ACP, AFE, AFC/ACM, clustering, LDA/QDA, SEM validés ; avertissements T24 présents
+- ✅ Phase 21 : KM, log-rank, Cox, AFT, risques concurrents, fiabilité validés
+- ✅ Phase 22 : séries, panel, IV validés ; backtesting sans fuite temporelle
 - ✅ Phase 23 : enquêtes à plan complexe et méta-analyse validées contre R — **jalon V2-beta (v1.2.0)**
 - [ ] Phase 24 : méthodes causales retrouvent l'effet simulé ; hypothèses d'identification affichées
 - [ ] Phase 25 : pipelines ML reproductibles, sans fuite, interprétabilité échantillonnée
