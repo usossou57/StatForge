@@ -698,7 +698,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T26.5 | 26 — Reporting étendu | Rapport de projet multi-analyses | app/reports/generator.py | ✅ |
 | T26.6 | 26 — Reporting étendu | Tests | tests/test_reports/ | ⬜ |
 | T27.1 | 27 — Planner V2, agent, UI V2 | Catalogue compact de méthodes | app/agent/catalog.py | ✅ |
-| T27.2 | 27 — Planner V2, agent, UI V2 | Génération des TOOL_SCHEMAS depuis le registre | app/agent/tools.py | ⬜ |
+| T27.2 | 27 — Planner V2, agent, UI V2 | Génération des TOOL_SCHEMAS depuis le registre | app/agent/tools.py | ✅ |
 | T27.3 | 27 — Planner V2, agent, UI V2 | Planner V2 (choix en deux étapes) + jeu de 40 questions | app/planner/planner.py | ⬜ |
 | T27.4 | 27 — Planner V2, agent, UI V2 | Corrections proposées pour les nouveaux diagnostics | app/agent/orchestrator.py | ⬜ |
 | T27.5 | 27 — Planner V2, agent, UI V2 | UI : éditeur de données + journal des transformations + annuler/rétablir | app/ui/ | ⬜ |

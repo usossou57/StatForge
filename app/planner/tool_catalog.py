@@ -95,37 +95,7 @@ def build_compact_catalog(
 
 
 def get_tool_spec(method_id: str) -> dict[str, Any] | None:
-    """Retourne le schéma détaillé d'une seule méthode (tool schema OpenAI-compatible).
+    """Retourne le schéma détaillé d'une seule méthode (compat)."""
+    from app.agent.tools import get_tool_schema
 
-    Réutilise les TOOL_SCHEMAS existants en mappant method_id -> nom de tool.
-    """
-    from app.agent.tools import TOOL_SCHEMAS
-
-    # direct candidates
-    candidates = {method_id, f"run_{method_id}", f"check_{method_id}"}
-    # common aliases
-    aliases = {
-        "linear_regression": "run_linear_regression",
-        "logistic_regression": "run_logistic_regression",
-        "multinomial_logistic_regression": "run_multinomial_logistic_regression",
-        "chi_square": "run_chi_square",
-        "t_test": "run_t_test",
-        "anova": "run_anova",
-        "kaplan_meier": "run_kaplan_meier",
-        "cox_ph": "run_cox_ph",
-    }
-    if method_id in aliases:
-        candidates.add(aliases[method_id])
-
-    for schema in TOOL_SCHEMAS:
-        fn = schema.get("function", {})
-        name = fn.get("name")
-        if name in candidates:
-            return schema
-    # fallback by suffix
-    for schema in TOOL_SCHEMAS:
-        fn = schema.get("function", {})
-        name = str(fn.get("name", ""))
-        if name.endswith(method_id) or name == method_id:
-            return schema
-    return None
+    return get_tool_schema(method_id)

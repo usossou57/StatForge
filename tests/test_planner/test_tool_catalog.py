@@ -89,3 +89,56 @@ def test_two_step_planner_uses_compact_catalog_then_single_schema() -> None:
     assert "detailed_schema" in second_user
     assert "run_linear_regression" in second_user
     assert second_user.count('"type": "function"') <= 1
+
+def test_t27_2_new_method_registry_only() -> None:
+    """Une méthode ajoutée au registre seul est appelable via schema+execute_tool."""
+    import pandas as pd
+
+    from app.agent.tools import build_tool_schema, execute_tool
+    from app.results.models import AnalysisResult
+    from app.statistics.registry import MethodSpec, register_method
+
+    def _dummy(df, x: str, y: int = 1):
+        return AnalysisResult(
+            method="dummy_t27_2",
+            dataset_id="ds",
+            variables={"x": {"role": "x"}},
+            sample_size=len(df),
+            preprocessing=[],
+            estimates={"y": float(y)},
+            standard_errors={},
+            confidence_intervals={},
+            p_values={},
+            model_metrics={},
+            diagnostics=[],
+            warnings=["dummy"],
+            assumptions_checked=[],
+            generated_code="",
+            execution_log=[],
+            software_versions={},
+        )
+
+    spec = MethodSpec(
+        method_id="dummy_t27_2",
+        label_fr="Dummy T27.2",
+        family="test",
+        outcome_types=["any"],
+        predictor_types=["any"],
+        min_sample_size=1,
+        assumptions=[],
+        reference_impl="test",
+        engine="python",
+    )
+    try:
+        register_method(spec, _dummy)
+    except Exception:
+        pass
+
+    schema = build_tool_schema("dummy_t27_2")
+    assert schema["function"]["name"] == "run_dummy_t27_2"
+    assert "x" in schema["function"]["parameters"]["properties"]
+
+    df = pd.DataFrame({"a": [1, 2, 3]})
+    res = execute_tool("run_dummy_t27_2", {"x": "a", "y": 2}, df=df)
+    assert isinstance(res, AnalysisResult)
+    assert res.method == "dummy_t27_2"
