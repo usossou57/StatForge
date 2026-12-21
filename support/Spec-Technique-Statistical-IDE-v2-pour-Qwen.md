@@ -1185,7 +1185,7 @@ git tag v1.1.0 && git tag v1.2.0 && git tag v1.3.0 && git tag v2.0.0 && git push
 - [ ] Phase 20 : ACP, AFE, AFC/ACM, clustering, LDA/QDA, SEM validés ; avertissements T24 présents
 - [x] Phase 21 : KM, log-rank, Cox, AFT, risques concurrents, fiabilité validés
 - [ ] Phase 22 : séries, panel, IV validés ; backtesting sans fuite temporelle
-- [ ] Phase 23 : enquêtes à plan complexe et méta-analyse validées contre R — **jalon V2-beta (v1.2.0)**
+- ✅ Phase 23 : enquêtes à plan complexe et méta-analyse validées contre R — **jalon V2-beta (v1.2.0)**
 - [ ] Phase 24 : méthodes causales retrouvent l'effet simulé ; hypothèses d'identification affichées
 - [ ] Phase 25 : pipelines ML reproductibles, sans fuite, interprétabilité échantillonnée
 - [ ] Phase 26 : Word, LaTeX, PDF et notebook produits pour 5 méthodes
