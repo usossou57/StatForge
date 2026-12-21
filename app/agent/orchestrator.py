@@ -317,12 +317,44 @@ _CORRECTION_RULES: dict[str, dict] = {
             "estimations fiables."
         ),
     },
+    "SEPARATION": {
+        "action": "run_firth_logistic",
+        "rationale": (
+            "Séparation détectée : essayer firth_logistic ou réduire les prédicteurs."
+        ),
+    },
     "HIGH_MULTICOLLINEARITY": {
         "action": "remove_collinear_predictors",
         "rationale": (
             "Une multicolinéarité sévère (VIF > 10) a été détectée entre les "
             "prédicteurs. Il est recommandé de retirer ou combiner les variables "
             "fortement corrélées avant de relancer l'analyse."
+        ),
+    },
+    "STRONG_MULTICOLLINEARITY": {
+        "action": "remove_collinear_predictors",
+        "rationale": (
+            "Multicolinéarité forte : retirer une variable du groupe colinéaire "
+            "(utiliser check_multicollinearity pour identifier le groupe)."
+        ),
+    },
+    "HETEROSCEDASTICITY": {
+        "action": "rerun_with_robust_covariance",
+        "rationale": (
+            "Hétéroscédasticité détectée : relancer avec robust_covariance='HC3'."
+        ),
+    },
+    "NON_NORMALITY": {
+        "action": "consider_transform_or_nonparametric",
+        "rationale": (
+            "Non-normalité des résidus : envisager une transformation (log/Box-Cox) "
+            "ou un test non paramétrique."
+        ),
+    },
+    "OUTLIERS_DETECTED": {
+        "action": "winsorize_or_robust_regression",
+        "rationale": (
+            "Valeurs aberrantes détectées : envisager winsorize ou robust_regression."
         ),
     },
     "INSUFFICIENT_SAMPLE_SIZE": {
@@ -335,6 +367,14 @@ _CORRECTION_RULES: dict[str, dict] = {
         ),
     },
 }
+
+
+def _suggest_correction(
+    diagnostics: list[DiagnosticFinding],
+    plan: AnalysisPlan,
+) -> dict | None:
+    """Alias spec T27.4 (conseil textuel + action proposée, jamais auto-appliquée)."""
+    return propose_correction(diagnostics, plan)
 
 
 def propose_correction(
