@@ -678,7 +678,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T24.1 | 24 — Causalité | DAG et ensemble d'ajustement (optionnel) | app/causal/dag.py | ✅ |
 | T24.2 | 24 — Causalité | Score de propension + équilibre | app/causal/propensity.py | ✅ |
 | T24.3 | 24 — Causalité | Appariement et IPTW | app/causal/matching.py | ✅ |
-| T24.4 | 24 — Causalité | g-computation | app/causal/gcomp.py | ⬜ |
+| T24.4 | 24 — Causalité | g-computation | app/causal/gcomp.py | ✅ |
 | T24.5 | 24 — Causalité | Différences de différences | app/causal/did.py | ⬜ |
 | T24.6 | 24 — Causalité | Régression sur discontinuité | app/causal/rdd.py | ⬜ |
 | T24.7 | 24 — Causalité | Médiation et analyse de sensibilité | app/causal/mediation.py | ⬜ |
