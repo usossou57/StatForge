@@ -675,7 +675,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T23.6 | 23 — Enquêtes et méta-analyse | Méta-analyse (effet fixe/aléatoire, I², tau², forest, funnel) | app/meta/meta_analysis.py | ✅ |
 | T23.7 | 23 — Enquêtes et méta-analyse | Biais de publication et méta-régression | app/meta/bias.py | ✅ |
 | T23.8 | 23 — Enquêtes et méta-analyse | Tests + validation contre R — **Jalon V2-beta** | tests/test_survey/, tests/test_meta/ | ✅ |
-| T24.1 | 24 — Causalité | DAG et ensemble d'ajustement (optionnel) | app/causal/dag.py | ⬜ |
+| T24.1 | 24 — Causalité | DAG et ensemble d'ajustement (optionnel) | app/causal/dag.py | ✅ |
 | T24.2 | 24 — Causalité | Score de propension + équilibre | app/causal/propensity.py | ⬜ |
 | T24.3 | 24 — Causalité | Appariement et IPTW | app/causal/matching.py | ⬜ |
 | T24.4 | 24 — Causalité | g-computation | app/causal/gcomp.py | ⬜ |
