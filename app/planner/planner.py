@@ -160,7 +160,24 @@ Propose un plan d'analyse structuré en respectant le schéma JSON attendu."""
             return validate_plan(response.structured_output, data_dictionary)
         if response.text:
             try:
-                plan = AnalysisPlan.model_validate_json(_extract_json(response.text))
+                raw = json.loads(_extract_json(response.text))
+                if isinstance(raw, dict):
+                    if "proposed_method" not in raw and "method_id" in raw:
+                        raw["proposed_method"] = raw.get("method_id")
+                    raw.setdefault("research_question", question)
+                    raw.setdefault("confidence", "medium")
+                    raw.setdefault("assumptions_to_check", [])
+                    raw.setdefault("predictor_variables", [])
+                    raw.setdefault("rationale", "Plan généré automatiquement (fallback).")
+                    if not raw.get("study_design"):
+                        pm = str(raw.get("proposed_method") or "")
+                        if any(k in pm for k in ["t_test", "anova", "mann_whitney", "kruskal", "wilcoxon"]):
+                            raw["study_design"] = "comparative"
+                        elif any(k in pm for k in ["regression", "forest", "boost", "ml_", "arima", "forecast"]):
+                            raw["study_design"] = "predictive"
+                        else:
+                            raw["study_design"] = "associative"
+                plan = AnalysisPlan.model_validate(raw)
                 return validate_plan(plan, data_dictionary)
             except Exception as e:
                 raise ValueError(
@@ -192,7 +209,16 @@ Dictionnaire de données (dataset '{data_dictionary.dataset_name}', {data_dictio
 Méthode choisie (utilise uniquement cette méthode) :
 {json.dumps(method_context, ensure_ascii=False, indent=2)}
 
-Propose un plan d'analyse structuré en respectant le schéma JSON attendu."""
+Retourne UNIQUEMENT un JSON avec EXACTEMENT ces clés :
+- research_question (string)
+- outcome_variable (string, nom exact du dictionnaire)
+- predictor_variables (liste de strings, noms exacts du dictionnaire)
+- study_design ("cross_sectional"|"comparative"|"associative"|"predictive")
+- proposed_method (string, utiliser "{selected_method}")
+- reference_category (string ou null)
+- assumptions_to_check (liste de strings)
+- rationale (string court)
+- confidence ("low"|"medium"|"high")"""
 
     messages = [
         {"role": "system", "content": _PLANNER_SYSTEM_PROMPT},
@@ -204,13 +230,42 @@ Propose un plan d'analyse structuré en respectant le schéma JSON attendu."""
         response_schema=AnalysisPlan,
     )
 
+    def _normalize_plan_payload(payload: dict[str, Any]) -> dict[str, Any]:
+        data = dict(payload)
+        if "proposed_method" not in data and "method_id" in data:
+            data["proposed_method"] = data.get("method_id")
+        if "proposed_method" not in data and selected_method:
+            data["proposed_method"] = selected_method
+        if "research_question" not in data or not data.get("research_question"):
+            data["research_question"] = question
+        if "confidence" not in data or not data.get("confidence"):
+            data["confidence"] = "medium"
+        if "rationale" not in data or not data.get("rationale"):
+            data["rationale"] = f"Méthode sélectionnée par catalogue : {data.get('proposed_method', selected_method)}."
+        if "assumptions_to_check" not in data or data.get("assumptions_to_check") is None:
+            data["assumptions_to_check"] = []
+        if "predictor_variables" not in data or data.get("predictor_variables") is None:
+            data["predictor_variables"] = []
+        if "study_design" not in data or not data.get("study_design"):
+            pm = str(data.get("proposed_method") or selected_method or "")
+            if any(k in pm for k in ["t_test", "anova", "mann_whitney", "kruskal", "wilcoxon"]):
+                data["study_design"] = "comparative"
+            elif any(k in pm for k in ["regression", "forest", "boost", "ml_", "arima", "forecast"]):
+                data["study_design"] = "predictive"
+            else:
+                data["study_design"] = "associative"
+        return data
+
     if response.structured_output and isinstance(response.structured_output, AnalysisPlan):
         return validate_plan(response.structured_output, data_dictionary)
 
     if response.text:
         try:
             clean_text = _extract_json(response.text)
-            plan = AnalysisPlan.model_validate_json(clean_text)
+            raw = json.loads(clean_text)
+            if isinstance(raw, dict):
+                raw = _normalize_plan_payload(raw)
+            plan = AnalysisPlan.model_validate(raw)
             return validate_plan(plan, data_dictionary)
         except Exception as e:
             raise ValueError(
