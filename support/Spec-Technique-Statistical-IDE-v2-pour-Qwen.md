@@ -683,7 +683,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T24.6 | 24 — Causalité | Régression sur discontinuité | app/causal/rdd.py | ✅ |
 | T24.7 | 24 — Causalité | Médiation et analyse de sensibilité | app/causal/mediation.py | ✅ |
 | T24.8 | 24 — Causalité | Tests + validation contre R | tests/test_causal/ | ✅ |
-| T25.1 | 25 — ML et interprétabilité | Pipeline ML générique (split, prétraitement, validation croisée) | app/ml/pipeline.py | ⬜ |
+| T25.1 | 25 — ML et interprétabilité | Pipeline ML générique (split, prétraitement, validation croisée) | app/ml/pipeline.py | ✅ |
 | T25.2 | 25 — ML et interprétabilité | Modèles supervisés | app/ml/models.py | ⬜ |
 | T25.3 | 25 — ML et interprétabilité | Métriques, ROC/PR, calibration | app/ml/metrics.py | ⬜ |
 | T25.4 | 25 — ML et interprétabilité | Recherche d'hyperparamètres (budgétée) | app/ml/tuning.py | ⬜ |
