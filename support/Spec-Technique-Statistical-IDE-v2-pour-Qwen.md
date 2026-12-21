@@ -686,7 +686,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T25.1 | 25 — ML et interprétabilité | Pipeline ML générique (split, prétraitement, validation croisée) | app/ml/pipeline.py | ✅ |
 | T25.2 | 25 — ML et interprétabilité | Modèles supervisés | app/ml/models.py | ✅ |
 | T25.3 | 25 — ML et interprétabilité | Métriques, ROC/PR, calibration | app/ml/metrics.py | ✅ |
-| T25.4 | 25 — ML et interprétabilité | Recherche d'hyperparamètres (budgétée) | app/ml/tuning.py | ⬜ |
+| T25.4 | 25 — ML et interprétabilité | Recherche d'hyperparamètres (budgétée) | app/ml/tuning.py | ✅ |
 | T25.5 | 25 — ML et interprétabilité | Interprétabilité (permutation, PDP, SHAP) | app/ml/interpret.py | ⬜ |
 | T25.6 | 25 — ML et interprétabilité | Déséquilibre de classes et seuil | app/ml/imbalance.py | ⬜ |
 | T25.7 | 25 — ML et interprétabilité | Ensembles (stacking, bagging) | app/ml/ensembles.py | ⬜ |
