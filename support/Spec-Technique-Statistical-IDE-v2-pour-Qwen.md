@@ -695,7 +695,7 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T26.2 | 26 — Reporting étendu | Export Word et LaTeX | app/reports/exporters.py | ✅ |
 | T26.3 | 26 — Reporting étendu | Export PDF | app/reports/exporters.py | ✅ |
 | T26.4 | 26 — Reporting étendu | Export notebook Jupyter / script Quarto | app/reports/exporters.py | ✅ |
-| T26.5 | 26 — Reporting étendu | Rapport de projet multi-analyses | app/reports/generator.py | ⬜ |
+| T26.5 | 26 — Reporting étendu | Rapport de projet multi-analyses | app/reports/generator.py | ✅ |
 | T26.6 | 26 — Reporting étendu | Tests | tests/test_reports/ | ⬜ |
 | T27.1 | 27 — Planner V2, agent, UI V2 | Catalogue compact de méthodes | app/agent/catalog.py | ⬜ |
 | T27.2 | 27 — Planner V2, agent, UI V2 | Génération des TOOL_SCHEMAS depuis le registre | app/agent/tools.py | ⬜ |
