@@ -701,9 +701,9 @@ Une tâche qui ajoute une méthode **n'est terminée** que si les six points sui
 | T27.2 | 27 — Planner V2, agent, UI V2 | Génération des TOOL_SCHEMAS depuis le registre | app/agent/tools.py | ✅ |
 | T27.3 | 27 — Planner V2, agent, UI V2 | Planner V2 (choix en deux étapes) + jeu de 40 questions | app/planner/planner.py | ⬜ |
 | T27.4 | 27 — Planner V2, agent, UI V2 | Corrections proposées pour les nouveaux diagnostics | app/agent/orchestrator.py | ✅ |
-| T27.5 | 27 — Planner V2, agent, UI V2 | UI : éditeur de données + journal des transformations + annuler/rétablir | app/ui/ | ⬜ |
-| T27.6 | 27 — Planner V2, agent, UI V2 | UI : navigateur de méthodes, projets, sauvegarde automatique | app/ui/ | ⬜ |
-| T27.7 | 27 — Planner V2, agent, UI V2 | UI : aide contextuelle | app/ui/ | ⬜ |
+| T27.5 | 27 — Planner V2, agent, UI V2 | UI : éditeur de données + journal des transformations + annuler/rétablir | app/ui/ ✅ |
+| T27.6 | 27 — Planner V2, agent, UI V2 | UI : navigateur de méthodes, projets, sauvegarde automatique | app/ui/ ✅ |
+| T27.7 | 27 — Planner V2, agent, UI V2 | UI : aide contextuelle | app/ui/ ✅ |
 | T27.8 | 27 — Planner V2, agent, UI V2 | Tests + test utilisateur structuré — **Jalon V2-RC** | tests/test_agent/, tests/test_planner/ | ⬜ |
 | T28.1 | 28 — Optionnel | Régression bayésienne simple + diagnostics de convergence (optionnel) | app/bayes/regression.py | ⬜ |
 | T28.2 | 28 — Optionnel | Cartes de contrôle (optionnel) | app/quality/control_charts.py | ⬜ |

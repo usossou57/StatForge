@@ -121,6 +121,15 @@ if "just_updated_project_id" not in st.session_state:
 if "just_updated_count" not in st.session_state:
     st.session_state["just_updated_count"] = 0
 
+if "transform_log" not in st.session_state:
+    st.session_state["transform_log"] = None
+
+if "undo_stack" not in st.session_state:
+    st.session_state["undo_stack"] = []
+
+if "redo_stack" not in st.session_state:
+    st.session_state["redo_stack"] = []
+
 # Navigation : clés stables (SANS émojis) pour éviter les mismatch Unicode
 if "current_page" not in st.session_state:
     st.session_state["current_page"] = "upload"
@@ -137,9 +146,38 @@ st.sidebar.title("📊 StatForge")
 st.sidebar.markdown("IDE Statistique Intelligent")
 st.sidebar.markdown("---")
 
+# T27.6 — Navigateur de méthodes
+with st.sidebar.expander("📚 Navigateur de méthodes"):
+    try:
+        from app.statistics.registry import list_methods
+        _methods = list_methods()
+        _families = sorted({m.family for m in _methods})
+        _fam = st.selectbox("Famille", ["Toutes"] + _families, key="method_browser_family")
+        _shown = _methods if _fam == "Toutes" else [m for m in _methods if m.family == _fam]
+        st.caption(f"{len(_shown)} méthode(s)")
+        for _m in _shown[:50]:
+            st.markdown(f"- **{_m.method_id}** — {_m.label_fr}")
+        if len(_shown) > 50:
+            st.caption(f"… +{len(_shown)-50} autres")
+    except Exception as _e:
+        st.caption(f"Catalogue indisponible: {_e}")
+
+# T27.7 — Aide contextuelle
+with st.sidebar.expander("❓ Aide contextuelle"):
+    _page = st.session_state.get("current_page")
+    _help = {
+        "upload": "Importez un fichier CSV/Excel/Parquet. Vérifiez les types détectés dans le dictionnaire avant l'analyse.",
+        "donnees": "Éditez les données puis cliquez sur 'Appliquer'. Chaque modification est journalisée; utilisez Annuler/Rétablir.",
+        "analyse": "Décrivez votre question. L'IA propose un plan (méthode + variables) ; vous confirmez avant exécution.",
+        "rapport": "Générez un rapport à partir du dernier résultat. Les exports sont produits localement.",
+    }
+    st.markdown(_help.get(_page, "Sélectionnez une page."))
+
+st.sidebar.markdown("---")
+
 # Mapping clés stables ↔ labels avec émojis
-PAGES_KEYS = ["upload", "analyse", "rapport"]
-PAGES_LABELS = ["📁 Upload & Dictionnaire", "🔍 Analyse", "📝 Rapport"]
+PAGES_KEYS = ["upload", "donnees", "analyse", "rapport", "projets"]
+PAGES_LABELS = ["📁 Upload & Dictionnaire", "🧮 Données", "🔍 Analyse", "📝 Rapport", "🗂️ Projets"]
 
 # Navigation programmatique (consommée une seule fois)
 if st.session_state["navigate_to"] is not None:
@@ -355,6 +393,93 @@ if st.session_state["current_page"] == "upload":
 
 
 # ──────────────────────────────────────────────────────────────────────
+# Page 2 : Données (T27.5)
+# ──────────────────────────────────────────────────────────────────────
+
+elif st.session_state["current_page"] == "donnees":
+    st.title("🧮 Données")
+    st.markdown("Éditez les données, suivez le journal des transformations et annulez/rétablissez.")
+
+    if st.session_state.get("df") is None:
+        st.warning("⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire'.")
+        st.stop()
+
+    from app.data.manager import DataManager
+    from app.data.transform_log import TransformLog
+
+    df = cast(pd.DataFrame, st.session_state["df"])
+    if st.session_state.get("transform_log") is None:
+        st.session_state["transform_log"] = TransformLog()
+    log = st.session_state["transform_log"]
+    if not isinstance(log, TransformLog):
+        log = TransformLog()
+    manager = DataManager(
+        df=df.copy(),
+        log=TransformLog.from_json(log.to_json()),
+        _undo_stack=st.session_state.get("undo_stack", []),
+        _redo_stack=st.session_state.get("redo_stack", []),
+    )
+
+    st.subheader("Éditeur de données")
+    edited_df = st.data_editor(manager.df, num_rows="dynamic", use_container_width=True, key="data_editor_main")
+    col_a, col_b, col_c = st.columns(3)
+    with col_a:
+        if st.button("✅ Appliquer les modifications", type="primary"):
+            step = manager.apply_edit(
+                edited_df,
+                operation="manual_edit",
+                params={"source": "ui_data_editor"},
+                columns_in=list(df.columns),
+                columns_out=list(edited_df.columns),
+                code="# Édition manuelle via st.data_editor (UI)",
+            )
+            if step is None:
+                st.info("Aucune modification détectée.")
+            else:
+                st.session_state["df"] = manager.df
+                st.session_state["transform_log"] = manager.log
+                st.session_state["undo_stack"] = manager._undo_stack
+                st.session_state["redo_stack"] = manager._redo_stack
+                st.success(f"Modification appliquée ({step.step_id}).")
+                st.rerun()
+    with col_b:
+        if st.button("↩️ Annuler", disabled=not manager.can_undo()):
+            if manager.undo():
+                st.session_state["df"] = manager.df
+                st.session_state["transform_log"] = manager.log
+                st.session_state["undo_stack"] = manager._undo_stack
+                st.session_state["redo_stack"] = manager._redo_stack
+                st.rerun()
+    with col_c:
+        if st.button("↪️ Rétablir", disabled=not manager.can_redo()):
+            if manager.redo():
+                st.session_state["df"] = manager.df
+                st.session_state["transform_log"] = manager.log
+                st.session_state["undo_stack"] = manager._undo_stack
+                st.session_state["redo_stack"] = manager._redo_stack
+                st.rerun()
+
+    st.subheader("Journal des transformations")
+    log = st.session_state.get("transform_log")
+    if isinstance(log, TransformLog) and log.steps:
+        rows = []
+        for step in log.steps:
+            rows.append({
+                "step": step.step_id,
+                "operation": step.operation,
+                "lignes_avant": step.n_rows_before,
+                "lignes_après": step.n_rows_after,
+                "colonnes_entree": ", ".join(step.columns_in[:5]),
+                "colonnes_sortie": ", ".join(step.columns_out[:5]),
+            })
+        st.dataframe(pd.DataFrame(rows), use_container_width=True)
+        with st.expander("Voir le script Python reproductible"):
+            st.code(log.to_python_script(), language="python")
+    else:
+        st.info("Aucune transformation enregistrée pour le moment.")
+
+
+# ──────────────────────────────────────────────────────────────────────
 # Page 2 : Analyse (T10.2)
 # ──────────────────────────────────────────────────────────────────────
 
@@ -538,6 +663,21 @@ elif st.session_state["current_page"] == "analyse":
                                 "content": f"Analyse exécutée : {plan.proposed_method}",
                             }
                         )
+                        # T27.6 — sauvegarde automatique du projet courant
+                        try:
+                            from app.reproducibility.project import build_project_from_analysis, save_analysis
+                            _project = build_project_from_analysis(
+                                result,
+                                research_question=plan.research_question,
+                                dataset_name=st.session_state.get("dataset_name", "dataset"),
+                                dataset_rows=len(df),
+                                dataset_columns=len(df.columns),
+                            )
+                            _saved = save_analysis(_project, "projects")
+                            st.session_state["current_project_id"] = _project.project_id
+                            st.session_state["last_saved_project_path"] = _saved
+                        except Exception as _save_err:
+                            st.warning(f"Sauvegarde automatique du projet impossible : {_save_err}")
                         st.success("✅ Analyse exécutée avec succès !")
 
                     except Exception as e:
@@ -679,6 +819,57 @@ elif st.session_state["current_page"] == "analyse":
             st.session_state["current_result"] = None
             st.rerun()
 
+
+# ──────────────────────────────────────────────────────────────────────
+# Page Projets (T27.6)
+# ──────────────────────────────────────────────────────────────────────
+
+elif st.session_state["current_page"] == "projets":
+    st.title("🗂️ Projets")
+    st.markdown("Liste des analyses sauvegardées (projets) et réouverture.")
+
+    from app.reproducibility.project import list_projects, load_project
+    from app.results.models import AnalysisResult
+
+    projects_dir = "projects"
+    projects = list_projects(projects_dir)
+    if not projects:
+        st.info("Aucun projet sauvegardé pour le moment.")
+    else:
+        st.dataframe(pd.DataFrame(projects), use_container_width=True)
+        ids = [p["project_id"] for p in projects]
+        selected = st.selectbox("Ouvrir une analyse sauvegardée", ids, key="project_open_select")
+        if st.button("📂 Ouvrir la sélection"):
+            selected_meta = next((p for p in projects if p["project_id"] == selected), None)
+            if selected_meta is None:
+                st.error("Projet introuvable.")
+            else:
+                proj = load_project(selected_meta["file_path"])
+                st.session_state["current_project_id"] = proj.project_id
+                st.session_state["dataset_name"] = proj.dataset_name
+                # Rendre le résultat disponible pour la page Rapport
+                st.session_state["current_result"] = AnalysisResult(
+                    method=proj.method,
+                    dataset_id=proj.dataset_name,
+                    variables=proj.variables,
+                    sample_size=proj.sample_size,
+                    preprocessing=[p.get("description", str(p)) if isinstance(p, dict) else str(p) for p in proj.preprocessing],
+                    estimates=proj.estimates,
+                    standard_errors={},
+                    confidence_intervals={},
+                    p_values=proj.p_values,
+                    model_metrics=proj.model_metrics,
+                    diagnostics=proj.diagnostics,
+                    warnings=proj.warnings,
+                    assumptions_checked=proj.assumptions_checked,
+                    generated_code=proj.generated_code,
+                    execution_log=proj.execution_log,
+                    software_versions=proj.software_versions,
+                )
+                st.success(f"Projet chargé : {proj.project_id} ({proj.method})")
+
+    st.markdown("---")
+    st.caption("La sauvegarde automatique du projet courant est effectuée après chaque analyse exécutée.")
 
 # ──────────────────────────────────────────────────────────────────────
 # Page 3 : Rapport (T10.3 + T11.1 + T11.2 + T13 + T14)
