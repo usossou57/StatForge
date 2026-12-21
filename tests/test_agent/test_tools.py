@@ -91,6 +91,7 @@ def test_tool_schemas_contain_required_tools() -> None:
     assert "run_survey_total" in tool_names
     assert "run_survey_proportion" in tool_names
     assert "run_survey_crosstab" in tool_names
+    assert "run_survey_glm" in tool_names
 
 
 def test_execute_tool_linear_regression(sample_df: pd.DataFrame) -> None:

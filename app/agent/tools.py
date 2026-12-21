@@ -1299,6 +1299,41 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_survey_glm",
+            "description": (
+                "Modèle linéaire généralisé pour enquête via R "
+                "(survey::svyglm), tenant compte du plan de sondage. "
+                "Familles : gaussian, binomial, quasibinomial, poisson, "
+                "quasipoisson, gamma, inverse.gaussian."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string", "description": "Variable réponse"},
+                    "predictors": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 1,
+                        "description": "Variables explicatives",
+                    },
+                    "family": {
+                        "type": "string",
+                        "default": "gaussian",
+                        "description": "Famille GLM",
+                    },
+                    "weight": _SURVEY_DESIGN_PROPERTIES["weight"],
+                    "strata": _SURVEY_DESIGN_PROPERTIES["strata"],
+                    "cluster": _SURVEY_DESIGN_PROPERTIES["cluster"],
+                    "fpc": _SURVEY_DESIGN_PROPERTIES["fpc"],
+                    "nest": _SURVEY_DESIGN_PROPERTIES["nest"],
+                },
+                "required": ["outcome", "predictors"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1372,6 +1407,7 @@ _TOOLS_REQUIRING_DF = [
     "run_survey_total",
     "run_survey_proportion",
     "run_survey_crosstab",
+    "run_survey_glm",
 ]
 
 
@@ -1979,6 +2015,25 @@ def execute_tool(
             row_variable=arguments["row_variable"],
             col_variable=arguments["col_variable"],
             domain=arguments.get("domain"),
+        )
+
+    if name == "run_survey_glm":
+        from app.survey.design import SurveyDesign
+        from app.survey.models import run_survey_glm
+
+        survey_design = SurveyDesign(
+            weight=arguments.get("weight"),
+            strata=arguments.get("strata"),
+            cluster=arguments.get("cluster"),
+            fpc=arguments.get("fpc"),
+            nest=bool(arguments.get("nest", False)),
+        )
+        return run_survey_glm(
+            df=df,
+            design=survey_design,
+            outcome=arguments["outcome"],
+            predictors=arguments["predictors"],
+            family=arguments.get("family", "gaussian"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
