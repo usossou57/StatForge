@@ -56,6 +56,11 @@ ml = [
     "imbalanced-learn>=0.14.2",
     "shap>=0.50.0",
 ]
+reporting = [
+    "nbformat>=5.11.1",
+    "python-docx>=1.2.0",
+    "weasyprint>=70.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
