@@ -34,6 +34,10 @@ from app.survey.design import (
     SurveyDesign,
     validate_survey_design,
 )
+from app.survey.variance import (
+    DEFAULT_VARIANCE_METHOD,
+    build_variance_spec,
+)
 
 # Seuil de diagnostic HIGH_DESIGN_EFFECT : spécification V2, T23.2.
 HIGH_DESIGN_EFFECT_THRESHOLD = 2.0
@@ -291,6 +295,7 @@ def _build_result(
     preprocessing: list[str],
     execution_log: list[str],
     findings: list[DiagnosticFinding],
+    variance_spec: dict[str, Any] | None = None,
     extra_metrics: dict[str, Any] | None = None,
     generated_code: str = "",
 ) -> AnalysisResult:
@@ -364,11 +369,18 @@ def _build_result(
             )
         )
 
+    variance_info = variance_spec or {"method": DEFAULT_VARIANCE_METHOD}
+    raw_variance = raw.get("variance")
+    if isinstance(raw_variance, dict):
+        variance_info = {**variance_info, **raw_variance}
+
     model_metrics: dict[str, Any] = {
         "method_family": spec.family,
         "statistic": statistic,
         "n_obs_used": int(raw.get("n_obs", len(df_clean))),
         "design": _design_to_dict(design),
+        "variance_method": variance_info.get("method", DEFAULT_VARIANCE_METHOD),
+        "variance": variance_info,
         "deff": deff_by_key,
         "max_deff": max_deff,
         "deff_threshold": HIGH_DESIGN_EFFECT_THRESHOLD,
@@ -377,8 +389,9 @@ def _build_result(
     if extra_metrics:
         model_metrics.update(extra_metrics)
 
+    variance_label = model_metrics["variance_method"]
     execution_log.append(
-        f"Estimation '{statistic}' (survey, R) calculée sur "
+        f"Estimation '{statistic}' (survey, R, variance={variance_label}) calculée sur "
         f"{model_metrics['n_obs_used']} observations."
     )
 
@@ -415,6 +428,8 @@ def run_survey_mean(
     design: SurveyDesign,
     variable: str,
     domain: str | None = None,
+    variance_method: str = DEFAULT_VARIANCE_METHOD,
+    replicates: int | None = None,
 ) -> AnalysisResult:
     """Calcule une moyenne pondérée (et son deff) via ``survey::svymean``.
 
@@ -424,6 +439,10 @@ def run_survey_mean(
         variable: Variable numérique dont on estime la moyenne.
         domain: Colonne de sous-population optionnelle (sinon ``design.domain``).
             L'estimation par domaine utilise ``survey::svyby``.
+        variance_method: Méthode de variance (``taylor``, ``bootstrap``,
+            ``jackknife``).
+        replicates: Nombre de répliques pour bootstrap (défaut 200) ou
+            jackknife (optionnel).
 
     Returns:
         ``AnalysisResult`` avec estimations, erreurs standard, IC, deff et
@@ -431,6 +450,7 @@ def run_survey_mean(
     """
     variable = _ensure_non_empty_name(variable, "variable")
     effective_domain = _resolve_effective_domain(design, domain)
+    variance_spec = build_variance_spec(variance_method, replicates)
 
     clean, findings, preprocessing, execution_log = _prepare_survey_data(
         df, design, [variable], effective_domain
@@ -445,6 +465,8 @@ def run_survey_mean(
         "variable": variable,
         "domain": effective_domain,
         "design": _design_params_payload(design),
+        "variance_method": variance_spec["method"],
+        "replicates": variance_spec.get("replicates"),
     }
     raw = call_r_script_with_data("survey_estimates.R", clean, params)
     variables = _design_variables(design, effective_domain)
@@ -455,6 +477,8 @@ def run_survey_mean(
         "design": _design_to_dict(design),
         "design_domain": design.domain,
         "domain": effective_domain,
+        "variance_method": variance_spec["method"],
+        "replicates": variance_spec.get("replicates"),
     }
     return _build_result(
         spec=SURVEY_MEAN_SPEC,
@@ -467,6 +491,7 @@ def run_survey_mean(
         preprocessing=preprocessing,
         execution_log=execution_log,
         findings=findings,
+        variance_spec=variance_spec,
         generated_code=_generate_survey_code(code_params),
     )
 
@@ -476,6 +501,8 @@ def run_survey_total(
     design: SurveyDesign,
     variable: str,
     domain: str | None = None,
+    variance_method: str = DEFAULT_VARIANCE_METHOD,
+    replicates: int | None = None,
 ) -> AnalysisResult:
     """Calcule un total pondéré via ``survey::svytotal``.
 
@@ -484,6 +511,10 @@ def run_survey_total(
         design: Plan de sondage déclaré.
         variable: Variable numérique dont on estime le total.
         domain: Colonne de sous-population optionnelle (sinon ``design.domain``).
+        variance_method: Méthode de variance (``taylor``, ``bootstrap``,
+            ``jackknife``).
+        replicates: Nombre de répliques pour bootstrap (défaut 200) ou
+            jackknife (optionnel).
 
     Returns:
         ``AnalysisResult`` avec estimations, erreurs standard, IC, deff et
@@ -491,6 +522,7 @@ def run_survey_total(
     """
     variable = _ensure_non_empty_name(variable, "variable")
     effective_domain = _resolve_effective_domain(design, domain)
+    variance_spec = build_variance_spec(variance_method, replicates)
 
     clean, findings, preprocessing, execution_log = _prepare_survey_data(
         df, design, [variable], effective_domain
@@ -505,6 +537,8 @@ def run_survey_total(
         "variable": variable,
         "domain": effective_domain,
         "design": _design_params_payload(design),
+        "variance_method": variance_spec["method"],
+        "replicates": variance_spec.get("replicates"),
     }
     raw = call_r_script_with_data("survey_estimates.R", clean, params)
     variables = _design_variables(design, effective_domain)
@@ -515,6 +549,8 @@ def run_survey_total(
         "design": _design_to_dict(design),
         "design_domain": design.domain,
         "domain": effective_domain,
+        "variance_method": variance_spec["method"],
+        "replicates": variance_spec.get("replicates"),
     }
     return _build_result(
         spec=SURVEY_TOTAL_SPEC,
@@ -527,6 +563,7 @@ def run_survey_total(
         preprocessing=preprocessing,
         execution_log=execution_log,
         findings=findings,
+        variance_spec=variance_spec,
         generated_code=_generate_survey_code(code_params),
     )
 
@@ -537,6 +574,8 @@ def run_survey_proportion(
     variable: str,
     level: Any | None = None,
     domain: str | None = None,
+    variance_method: str = DEFAULT_VARIANCE_METHOD,
+    replicates: int | None = None,
 ) -> AnalysisResult:
     """Calcule une proportion pondérée via ``survey::svymean``.
 
@@ -547,6 +586,10 @@ def run_survey_proportion(
         level: Modalité dont on estime la proportion. Si ``None``, la variable
             doit être booléenne ou binaire 0/1 (proportion de 1/True).
         domain: Colonne de sous-population optionnelle (sinon ``design.domain``).
+        variance_method: Méthode de variance (``taylor``, ``bootstrap``,
+            ``jackknife``).
+        replicates: Nombre de répliques pour bootstrap (défaut 200) ou
+            jackknife (optionnel).
 
     Returns:
         ``AnalysisResult`` avec estimations, erreurs standard, IC, deff et
@@ -554,6 +597,7 @@ def run_survey_proportion(
     """
     variable = _ensure_non_empty_name(variable, "variable")
     effective_domain = _resolve_effective_domain(design, domain)
+    variance_spec = build_variance_spec(variance_method, replicates)
 
     clean, findings, preprocessing, execution_log = _prepare_survey_data(
         df, design, [variable], effective_domain
@@ -569,6 +613,7 @@ def run_survey_proportion(
         "design": _design_params_payload(design),
         "indicator": indicator_col,
         "level_label": level_label,
+        **variance_spec,
     }
     raw = call_r_script_with_data("survey_estimates.R", clean, params)
     variables = _design_variables(design, effective_domain)
@@ -580,6 +625,8 @@ def run_survey_proportion(
         "design": _design_to_dict(design),
         "design_domain": design.domain,
         "domain": effective_domain,
+        "variance_method": variance_spec["method"],
+        "replicates": variance_spec.get("replicates"),
     }
     return _build_result(
         spec=SURVEY_PROPORTION_SPEC,
@@ -592,6 +639,7 @@ def run_survey_proportion(
         preprocessing=preprocessing,
         execution_log=execution_log,
         findings=findings,
+        variance_spec=variance_spec,
         extra_metrics={"level": level_label},
         generated_code=_generate_survey_code(code_params),
     )
@@ -603,6 +651,8 @@ def run_survey_crosstab(
     row_variable: str,
     col_variable: str,
     domain: str | None = None,
+    variance_method: str = DEFAULT_VARIANCE_METHOD,
+    replicates: int | None = None,
 ) -> AnalysisResult:
     """Calcule une table croisée de proportions pondérées par cellule.
 
@@ -612,6 +662,10 @@ def run_survey_crosstab(
         row_variable: Variable catégorielle en lignes.
         col_variable: Variable catégorielle en colonnes.
         domain: Colonne de sous-population optionnelle (sinon ``design.domain``).
+        variance_method: Méthode de variance (``taylor``, ``bootstrap``,
+            ``jackknife``).
+        replicates: Nombre de répliques pour bootstrap (défaut 200) ou
+            jackknife (optionnel).
 
     Returns:
         ``AnalysisResult`` avec proportions par cellule, erreurs standard, IC,
@@ -620,6 +674,7 @@ def run_survey_crosstab(
     row_variable = _ensure_non_empty_name(row_variable, "row_variable")
     col_variable = _ensure_non_empty_name(col_variable, "col_variable")
     effective_domain = _resolve_effective_domain(design, domain)
+    variance_spec = build_variance_spec(variance_method, replicates)
 
     clean, findings, preprocessing, execution_log = _prepare_survey_data(
         df, design, [row_variable, col_variable], effective_domain
@@ -639,6 +694,7 @@ def run_survey_crosstab(
         "design": _design_params_payload(design),
         "cell": cell_col,
         "sep": _CELL_SEPARATOR,
+        **variance_spec,
     }
     raw = call_r_script_with_data("survey_estimates.R", clean, params)
     variables = _design_variables(design, effective_domain)
@@ -651,6 +707,8 @@ def run_survey_crosstab(
         "design": _design_to_dict(design),
         "design_domain": design.domain,
         "domain": effective_domain,
+        "variance_method": variance_spec["method"],
+        "replicates": variance_spec.get("replicates"),
     }
     return _build_result(
         spec=SURVEY_CROSSTAB_SPEC,
@@ -663,6 +721,7 @@ def run_survey_crosstab(
         preprocessing=preprocessing,
         execution_log=execution_log,
         findings=findings,
+        variance_spec=variance_spec,
         extra_metrics={
             "row_variable": row_variable,
             "col_variable": col_variable,
@@ -680,6 +739,8 @@ def _generate_survey_code(params: dict[str, Any]) -> str:
     design = params.get("design", {})
     design_domain = params.get("design_domain")
     domain = params.get("domain")
+    variance_method = params.get("variance_method", DEFAULT_VARIANCE_METHOD)
+    replicates = params.get("replicates")
 
     design_expr = (
         "SurveyDesign("
@@ -690,15 +751,21 @@ def _generate_survey_code(params: dict[str, Any]) -> str:
         f"nest={bool(design.get('nest', False))!r}, "
         f"domain={design_domain!r})"
     )
+    variance_args = f", variance_method={variance_method!r}"
+    if replicates is not None:
+        variance_args += f", replicates={replicates!r}"
     if function_name == "run_survey_crosstab":
         call_args = (
             f"row_variable={row_variable!r}, col_variable={col_variable!r}, "
-            f"domain={domain!r}"
+            f"domain={domain!r}{variance_args}"
         )
     elif function_name == "run_survey_proportion":
-        call_args = f"variable={variable!r}, level={level!r}, domain={domain!r}"
+        call_args = (
+            f"variable={variable!r}, level={level!r}, domain={domain!r}"
+            f"{variance_args}"
+        )
     else:
-        call_args = f"variable={variable!r}, domain={domain!r}"
+        call_args = f"variable={variable!r}, domain={domain!r}{variance_args}"
 
     return f'''# Estimation pondérée pour enquête (R : package survey)
 import pandas as pd

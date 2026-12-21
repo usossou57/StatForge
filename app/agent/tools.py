@@ -1231,6 +1231,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "variable": {"type": "string", "description": "Variable numérique"},
+                    "variance_method": {
+                        "type": "string",
+                        "enum": ["taylor", "bootstrap", "jackknife"],
+                        "default": "taylor",
+                        "description": "Méthode de variance (Taylor, bootstrap ou jackknife par poids répliqués)",
+                    },
+                    "replicates": {
+                        "type": ["integer", "null"],
+                        "description": "Nombre de répliques (bootstrap ; optionnel pour jackknife)",
+                    },
                     **_SURVEY_DESIGN_PROPERTIES,
                 },
                 "required": ["variable"],
@@ -1250,6 +1260,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "variable": {"type": "string", "description": "Variable numérique"},
+                    "variance_method": {
+                        "type": "string",
+                        "enum": ["taylor", "bootstrap", "jackknife"],
+                        "default": "taylor",
+                        "description": "Méthode de variance (Taylor, bootstrap ou jackknife par poids répliqués)",
+                    },
+                    "replicates": {
+                        "type": ["integer", "null"],
+                        "description": "Nombre de répliques (bootstrap ; optionnel pour jackknife)",
+                    },
                     **_SURVEY_DESIGN_PROPERTIES,
                 },
                 "required": ["variable"],
@@ -1273,6 +1293,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                         "type": ["string", "number", "boolean", "null"],
                         "description": "Modalité dont on estime la proportion (défaut : 1 pour binaire 0/1)",
                     },
+                    "variance_method": {
+                        "type": "string",
+                        "enum": ["taylor", "bootstrap", "jackknife"],
+                        "default": "taylor",
+                        "description": "Méthode de variance (Taylor, bootstrap ou jackknife par poids répliqués)",
+                    },
+                    "replicates": {
+                        "type": ["integer", "null"],
+                        "description": "Nombre de répliques (bootstrap ; optionnel pour jackknife)",
+                    },
                     **_SURVEY_DESIGN_PROPERTIES,
                 },
                 "required": ["variable"],
@@ -1293,6 +1323,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "properties": {
                     "row_variable": {"type": "string", "description": "Variable catégorielle en lignes"},
                     "col_variable": {"type": "string", "description": "Variable catégorielle en colonnes"},
+                    "variance_method": {
+                        "type": "string",
+                        "enum": ["taylor", "bootstrap", "jackknife"],
+                        "default": "taylor",
+                        "description": "Méthode de variance (Taylor, bootstrap ou jackknife par poids répliqués)",
+                    },
+                    "replicates": {
+                        "type": ["integer", "null"],
+                        "description": "Nombre de répliques (bootstrap ; optionnel pour jackknife)",
+                    },
                     **_SURVEY_DESIGN_PROPERTIES,
                 },
                 "required": ["row_variable", "col_variable"],
@@ -2117,6 +2157,8 @@ def execute_tool(
             nest=bool(arguments.get("nest", False)),
             domain=arguments.get("domain"),
         )
+        variance_method = arguments.get("variance_method", "taylor")
+        replicates = arguments.get("replicates")
         if name == "run_survey_mean":
             from app.survey.estimates import run_survey_mean
 
@@ -2125,6 +2167,8 @@ def execute_tool(
                 design=survey_design,
                 variable=arguments["variable"],
                 domain=arguments.get("domain"),
+                variance_method=variance_method,
+                replicates=replicates,
             )
         if name == "run_survey_total":
             from app.survey.estimates import run_survey_total
@@ -2134,6 +2178,8 @@ def execute_tool(
                 design=survey_design,
                 variable=arguments["variable"],
                 domain=arguments.get("domain"),
+                variance_method=variance_method,
+                replicates=replicates,
             )
         if name == "run_survey_proportion":
             from app.survey.estimates import run_survey_proportion
@@ -2144,6 +2190,8 @@ def execute_tool(
                 variable=arguments["variable"],
                 level=arguments.get("level"),
                 domain=arguments.get("domain"),
+                variance_method=variance_method,
+                replicates=replicates,
             )
         from app.survey.estimates import run_survey_crosstab
 
@@ -2153,6 +2201,8 @@ def execute_tool(
             row_variable=arguments["row_variable"],
             col_variable=arguments["col_variable"],
             domain=arguments.get("domain"),
+            variance_method=variance_method,
+            replicates=replicates,
         )
 
     if name == "run_survey_glm":

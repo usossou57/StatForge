@@ -69,6 +69,34 @@ main <- function() {
     data = df
   )
 
+  variance_method <- params$variance_method
+  if (is.null(variance_method) || length(variance_method) == 0 ||
+      is.na(variance_method) || !nzchar(as.character(variance_method))) {
+    variance_method <- params$method
+  }
+  if (is.null(variance_method) || length(variance_method) == 0 ||
+      is.na(variance_method) || !nzchar(as.character(variance_method))) {
+    variance_method <- "taylor"
+  }
+  variance_method <- tolower(as.character(variance_method))
+  replicates <- params$replicates
+  if (!is.null(replicates) && length(replicates) > 0 && !is.na(replicates)) {
+    replicates <- as.integer(replicates)
+  } else {
+    replicates <- NULL
+  }
+
+  if (identical(variance_method, "bootstrap")) {
+    if (is.null(replicates)) replicates <- 200L
+    set.seed(42)
+    des <- as.svrepdesign(des, type = "bootstrap", replicates = replicates)
+  } else if (identical(variance_method, "jackknife")) {
+    jk_type <- if (isTRUE(des$has.strata)) "JKn" else "JK1"
+    des <- as.svrepdesign(des, type = jk_type)
+  } else if (!identical(variance_method, "taylor")) {
+    stop(paste("Méthode de variance inconnue :", variance_method))
+  }
+
   z <- qnorm(0.975)
   rows <- list()
 
@@ -233,10 +261,18 @@ main <- function() {
     stop(paste("Statistique inconnue :", stat))
   }
 
+  variance_out <- list(method = variance_method)
+  if (!is.null(replicates)) {
+    variance_out$replicates <- as.integer(replicates)
+  }
+  if (inherits(des, "svyrep.design")) {
+    variance_out$actual_replicates <- as.integer(length(des$rscales))
+  }
   if (length(rows) == 0) {
     out <- list(
       rows = list(),
       n_obs = as.integer(nrow(df)),
+      variance = variance_out,
       r_version = R.version.string,
       survey_version = as.character(packageVersion("survey"))
     )
@@ -245,6 +281,7 @@ main <- function() {
     out <- list(
       rows = rows_df,
       n_obs = as.integer(nrow(df)),
+      variance = variance_out,
       r_version = R.version.string,
       survey_version = as.character(packageVersion("survey"))
     )
