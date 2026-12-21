@@ -17,6 +17,35 @@ import pandas as pd
 
 from app.results.models import AnalysisResult
 
+# Propriétés communes de description du plan de sondage (Phase 23)
+_SURVEY_DESIGN_PROPERTIES: dict[str, Any] = {
+    "weight": {
+        "type": ["string", "null"],
+        "description": "Colonne des poids de sondage (optionnel)",
+    },
+    "strata": {
+        "type": ["string", "null"],
+        "description": "Colonne des strates (optionnel)",
+    },
+    "cluster": {
+        "type": ["string", "null"],
+        "description": "Colonne de l'unité primaire d'échantillonnage (UPE, optionnel)",
+    },
+    "fpc": {
+        "type": ["string", "null"],
+        "description": "Colonne de correction de population finie (optionnel)",
+    },
+    "nest": {
+        "type": "boolean",
+        "default": False,
+        "description": "Indique si les grappes sont imbriquées dans les strates",
+    },
+    "domain": {
+        "type": ["string", "null"],
+        "description": "Colonne définissant les sous-populations (domaines, optionnel)",
+    },
+}
+
 # ──────────────────────────────────────────────────────────────────────
 # Schémas JSON des outils exposés au LLM (tool calling OpenAI-compatible)
 # ──────────────────────────────────────────────────────────────────────
@@ -1188,6 +1217,88 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             }
         }
     },
+    # ── Enquêtes (Phase 23 T23.2) ────────────────────────────────────
+    {
+        "type": "function",
+        "function": {
+            "name": "run_survey_mean",
+            "description": (
+                "Moyenne pondérée pour enquête via R (survey::svymean). "
+                "Retourne l'effet de plan (deff) et produit HIGH_DESIGN_EFFECT "
+                "si deff > 2. Accepte un domaine pour les sous-populations."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "variable": {"type": "string", "description": "Variable numérique"},
+                    **_SURVEY_DESIGN_PROPERTIES,
+                },
+                "required": ["variable"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_survey_total",
+            "description": (
+                "Total pondéré pour enquête via R (survey::svytotal). "
+                "Retourne l'effet de plan (deff) et produit HIGH_DESIGN_EFFECT "
+                "si deff > 2. Accepte un domaine pour les sous-populations."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "variable": {"type": "string", "description": "Variable numérique"},
+                    **_SURVEY_DESIGN_PROPERTIES,
+                },
+                "required": ["variable"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_survey_proportion",
+            "description": (
+                "Proportion pondérée pour enquête via R (survey::svymean sur "
+                "indicatrice). Retourne l'effet de plan (deff) et produit "
+                "HIGH_DESIGN_EFFECT si deff > 2. Accepte un domaine."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "variable": {"type": "string", "description": "Variable binaire ou catégorielle"},
+                    "level": {
+                        "type": ["string", "number", "boolean", "null"],
+                        "description": "Modalité dont on estime la proportion (défaut : 1 pour binaire 0/1)",
+                    },
+                    **_SURVEY_DESIGN_PROPERTIES,
+                },
+                "required": ["variable"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_survey_crosstab",
+            "description": (
+                "Proportions croisées pondérées par cellule via R (survey). "
+                "Retourne l'effet de plan (deff) et produit HIGH_DESIGN_EFFECT "
+                "si deff > 2. Accepte un domaine."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "row_variable": {"type": "string", "description": "Variable catégorielle en lignes"},
+                    "col_variable": {"type": "string", "description": "Variable catégorielle en colonnes"},
+                    **_SURVEY_DESIGN_PROPERTIES,
+                },
+                "required": ["row_variable", "col_variable"],
+            },
+        },
+    },
     # ── Rapports (Phase 4) ───────────────────────────────────────────
     {
         "type": "function",
@@ -1257,6 +1368,10 @@ _TOOLS_REQUIRING_DF = [
     "run_tobit",
     "run_heckman",
     "run_dynamic_panel_gmm",
+    "run_survey_mean",
+    "run_survey_total",
+    "run_survey_proportion",
+    "run_survey_crosstab",
 ]
 
 
@@ -1809,6 +1924,61 @@ def execute_tool(
             transformation=arguments.get("transformation", "d"),
             model=arguments.get("model", "twosteps"),
             effect=arguments.get("effect", "individual"),
+        )
+
+    # ── Enquêtes (Phase 23 T23.2) ────────────────────────────────────
+    if name in {
+        "run_survey_mean",
+        "run_survey_total",
+        "run_survey_proportion",
+        "run_survey_crosstab",
+    }:
+        from app.survey.design import SurveyDesign
+
+        survey_design = SurveyDesign(
+            weight=arguments.get("weight"),
+            strata=arguments.get("strata"),
+            cluster=arguments.get("cluster"),
+            fpc=arguments.get("fpc"),
+            nest=bool(arguments.get("nest", False)),
+            domain=arguments.get("domain"),
+        )
+        if name == "run_survey_mean":
+            from app.survey.estimates import run_survey_mean
+
+            return run_survey_mean(
+                df=df,
+                design=survey_design,
+                variable=arguments["variable"],
+                domain=arguments.get("domain"),
+            )
+        if name == "run_survey_total":
+            from app.survey.estimates import run_survey_total
+
+            return run_survey_total(
+                df=df,
+                design=survey_design,
+                variable=arguments["variable"],
+                domain=arguments.get("domain"),
+            )
+        if name == "run_survey_proportion":
+            from app.survey.estimates import run_survey_proportion
+
+            return run_survey_proportion(
+                df=df,
+                design=survey_design,
+                variable=arguments["variable"],
+                level=arguments.get("level"),
+                domain=arguments.get("domain"),
+            )
+        from app.survey.estimates import run_survey_crosstab
+
+        return run_survey_crosstab(
+            df=df,
+            design=survey_design,
+            row_variable=arguments["row_variable"],
+            col_variable=arguments["col_variable"],
+            domain=arguments.get("domain"),
         )
 
     # ── Fallback (outil inconnu) ─────────────────────────────────────
