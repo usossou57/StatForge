@@ -193,3 +193,102 @@ def export_report_pdf(result: AnalysisResult, path: str | Path) -> str:
             "Vérifiez les dépendances système : sudo apt install -y libpango-1.0-0 libpangoft2-1.0-0"
         ) from exc
     return str(out)
+
+
+def export_notebook(results: list[AnalysisResult], path: str | Path) -> str:
+    """Génère un notebook Jupyter (non exécuté)."""
+    try:
+        import nbformat as nbf
+    except ImportError as exc:
+        raise DependencyMissingError(
+            "nbformat est requis pour l'export notebook. Installez-le avec : uv add --optional reporting nbformat"
+        ) from exc
+    if not isinstance(results, list) or not results:
+        raise InvalidMethodInputError("Le paramètre 'results' doit contenir au moins un AnalysisResult.")
+
+    nb = nbf.v4.new_notebook()
+    cells = [
+        nbf.v4.new_markdown_cell("# Rapport d'analyses StatForge\n\nNotebook généré automatiquement (non exécuté).")
+    ]
+    for i, result in enumerate(results, start=1):
+        if not isinstance(result, AnalysisResult):
+            raise InvalidMethodInputError("Chaque élément de results doit être un AnalysisResult.")
+        md = [
+            f"## Analyse {i} — {result.method}",
+            "",
+            f"- Dataset : `{result.dataset_id}`",
+            f"- Taille d'échantillon : {result.sample_size}",
+            "",
+            "### Hypothèses vérifiées",
+        ]
+        md.extend([f"- {a}" for a in (result.assumptions_checked or ["(aucune)"])])
+        md.append("")
+        md.append("### Diagnostics")
+        if result.diagnostics:
+            md.extend([f"- [{d.severity.value}] {d.code}: {d.message}" for d in result.diagnostics])
+        else:
+            md.append("- Aucun")
+        md.append("")
+        md.append("### Avertissements")
+        if result.warnings:
+            md.extend([f"- {w}" for w in result.warnings])
+        else:
+            md.append("- Aucun")
+        cells.append(nbf.v4.new_markdown_cell("\n".join(md)))
+        code = result.generated_code or "# Aucun code généré"
+        cells.append(nbf.v4.new_code_cell(code))
+    nb["cells"] = cells
+    nb["metadata"] = {
+        "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+        "language_info": {"name": "python"},
+    }
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    nbf.write(nb, str(out))
+    return str(out)
+
+
+def export_quarto(results: list[AnalysisResult], path: str | Path) -> str:
+    """Génère un script Quarto (.qmd) reproductible (non exécuté)."""
+    if not isinstance(results, list) or not results:
+        raise InvalidMethodInputError("Le paramètre 'results' doit contenir au moins un AnalysisResult.")
+
+    parts = [
+        "---",
+        'title: "Rapport d\'analyses StatForge"',
+        "format: html",
+        "execute:",
+        "  enabled: false",
+        "---",
+        "",
+        "Notebook/script généré automatiquement (non exécuté).",
+        "",
+    ]
+    for i, result in enumerate(results, start=1):
+        if not isinstance(result, AnalysisResult):
+            raise InvalidMethodInputError("Chaque élément de results doit être un AnalysisResult.")
+        parts.extend([
+            f"## Analyse {i} — {result.method}",
+            "",
+            f"- Dataset : `{result.dataset_id}`",
+            f"- Taille d'échantillon : {result.sample_size}",
+            "",
+            "### Hypothèses vérifiées",
+        ])
+        parts.extend([f"- {a}" for a in (result.assumptions_checked or ["(aucune)"])])
+        parts.extend(["", "### Diagnostics"])
+        if result.diagnostics:
+            parts.extend([f"- [{d.severity.value}] {d.code}: {d.message}" for d in result.diagnostics])
+        else:
+            parts.append("- Aucun")
+        parts.extend(["", "### Avertissements"])
+        if result.warnings:
+            parts.extend([f"- {w}" for w in result.warnings])
+        else:
+            parts.append("- Aucun")
+        parts.extend(["", "```python", result.generated_code or "# Aucun code généré", "```", ""])
+
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(parts), encoding="utf-8")
+    return str(out)

@@ -10,6 +10,8 @@ import pytest
 
 from app.reports.exporters import (
     escape_latex,
+    export_notebook,
+    export_quarto,
     export_report_docx,
     export_report_latex,
     export_report_pdf,
@@ -104,3 +106,28 @@ def test_export_report_pdf(tmp_path: Path) -> None:
     export_report_pdf(_result(), out)
     assert out.exists()
     assert out.stat().st_size > 1000
+
+
+def test_export_notebook_valid(tmp_path: Path) -> None:
+    import nbformat
+
+    out = tmp_path / "report.ipynb"
+    export_notebook([_result()], out)
+    nb = nbformat.read(str(out), as_version=4)
+    nbformat.validate(nb)
+    # markdown + code per result, plus intro markdown
+    assert len(nb.cells) == 3
+    assert nb.cells[0].cell_type == "markdown"
+    assert nb.cells[1].cell_type == "markdown"
+    assert nb.cells[2].cell_type == "code"
+    assert "linear_regression" in nb.cells[1].source
+    assert "print('ok')" in nb.cells[2].source
+
+
+def test_export_quarto(tmp_path: Path) -> None:
+    out = tmp_path / "report.qmd"
+    export_quarto([_result()], out)
+    text = out.read_text(encoding="utf-8")
+    assert "title:" in text
+    assert "```python" in text
+    assert "linear_regression" in text
