@@ -195,4 +195,11 @@ def run_cumulative_incidence(
 
 
 register_method(COMPETING_SPEC, run_cumulative_incidence)
+
+# Alias ID aligné nom d'outil (dette registre)
+try:
+    from dataclasses import replace as _dc_replace
+    register_method(_dc_replace(COMPETING_SPEC, method_id="cumulative_incidence"), run_cumulative_incidence)
+except Exception:  # noqa: BLE001, S110
+    pass
 register_codegen(COMPETING_SPEC.method_id, _generate_cr_code)

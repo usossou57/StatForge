@@ -412,7 +412,10 @@ def build_tool_schema(method_id: str) -> dict[str, Any]:
     # Genere le schema JSON tool-calling depuis MethodSpec + signature.
     import inspect
 
-    spec, func = get_method(method_id)
+    try:
+        spec, func = get_method(method_id)
+    except KeyError:
+        spec, func = get_method(f"run_{method_id}")
     sig = inspect.signature(func)
     properties: dict[str, Any] = {}
     required: list[str] = []
@@ -1151,10 +1154,13 @@ def execute_tool(
 
     # ── Fallback registre (T27.2) ────────────────────────────────────
     method_id = name.removeprefix("run_").removeprefix("check_")
-    try:
-        _spec, func = get_method(method_id)
-    except KeyError:
-        func = None
+    func = None
+    for candidate in (method_id, name):
+        try:
+            _spec, func = get_method(candidate)
+            break
+        except KeyError:
+            continue
     if func is not None:
         if df is None:
             raise ValueError("L'outil nécessite un DataFrame")

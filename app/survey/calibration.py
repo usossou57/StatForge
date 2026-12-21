@@ -1265,9 +1265,22 @@ def apply_calibrated_weights(
     return output
 
 
+from dataclasses import replace as _dc_replace
+
 register_method(POSTSTRATIFICATION_SPEC, run_poststratification)
 register_method(RAKING_SPEC, run_raking)
 register_method(CALIBRATION_SPEC, run_calibration)
+
+# Alias IDs alignés sur les noms d'outils (dette registre T27.2)
+for _spec, _fn, _alias in [
+    (POSTSTRATIFICATION_SPEC, run_poststratification, "poststratification"),
+    (RAKING_SPEC, run_raking, "raking"),
+    (CALIBRATION_SPEC, run_calibration, "calibration"),
+]:
+    try:
+        register_method(_dc_replace(_spec, method_id=_alias), _fn)
+    except Exception:  # noqa: BLE001, S110
+        pass
 register_codegen(
     POSTSTRATIFICATION_SPEC.method_id, _generate_calibration_code
 )

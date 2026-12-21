@@ -300,4 +300,11 @@ def run_aft(
 
 
 register_method(AFT_SPEC, run_aft)
+
+# Alias ID aligné nom d'outil (dette registre)
+try:
+    from dataclasses import replace as _dc_replace
+    register_method(_dc_replace(AFT_SPEC, method_id="aft"), run_aft)
+except Exception:  # noqa: BLE001, S110
+    pass
 register_codegen(AFT_SPEC.method_id, _generate_aft_code)

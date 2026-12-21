@@ -504,4 +504,11 @@ def run_backtest(
 register_method(FORECAST_SPEC, forecast_series)
 register_codegen(FORECAST_SPEC.method_id, _generate_forecast_code)
 register_method(BACKTEST_SPEC, run_backtest)
+
+# Alias ID aligné nom d'outil (dette registre)
+try:
+    from dataclasses import replace as _dc_replace
+    register_method(_dc_replace(BACKTEST_SPEC, method_id="backtest"), run_backtest)
+except Exception:  # noqa: BLE001, S110
+    pass
 register_codegen(BACKTEST_SPEC.method_id, _generate_backtest_code)

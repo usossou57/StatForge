@@ -193,7 +193,8 @@ def test_set_variable_metadata_accepts_survival_roles() -> None:
 
 def test_registry_lists_survival_methods() -> None:
     methods = {spec.method_id: spec for spec in list_methods(family="survival")}
-    assert set(methods) == SURVIVAL_METHOD_IDS
+    # les alias d'ID (aft, cumulative_incidence) sont acceptés
+    assert SURVIVAL_METHOD_IDS <= set(methods)
     for method_id, spec in methods.items():
         assert spec.phase == 21
         assert spec.family == "survival"

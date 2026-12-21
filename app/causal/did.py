@@ -307,6 +307,13 @@ print(result.model_metrics["pretrend_test_pvalue"])
 
 
 register_method(DID_SPEC, run_did)
+
+# Alias ID aligné nom d'outil (dette registre)
+try:
+    from dataclasses import replace as _dc_replace
+    register_method(_dc_replace(DID_SPEC, method_id="did"), run_did)
+except Exception:  # noqa: BLE001, S110
+    pass
 register_method(EVENT_STUDY_SPEC, run_event_study)
 register_codegen(DID_SPEC.method_id, _generate_did_code)
 register_codegen(EVENT_STUDY_SPEC.method_id, _generate_event_study_code)
