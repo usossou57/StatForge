@@ -112,11 +112,19 @@ Réponds UNIQUEMENT en JSON avec ce format :
             f"Le LLM n'a pas retourné un plan d'analyse valide. Erreur : {e}. "
             f"Texte brut reçu (début) : {response.text[:300]}"
         ) from e
-    # compat: full plan returned directly
-    if "proposed_method" in data and "outcome_variable" in data:
-        return None, AnalysisPlan.model_validate(data)
-    method_id = data.get("method_id")
+    # compat: full plan returned directly (only if it looks complete)
+    plan_keys = {"proposed_method", "outcome_variable", "predictor_variables", "study_design"}
+    if plan_keys.issubset(data.keys()):
+        try:
+            return None, AnalysisPlan.model_validate(data)
+        except Exception:
+            # fall through to method_id extraction
+            pass
+    method_id = data.get("method_id") or data.get("method") or data.get("proposed_method")
     if not isinstance(method_id, str) or not method_id:
+        # last resort: if it looks like a partial plan, try to validate (better error)
+        if "proposed_method" in data and "outcome_variable" in data:
+            return None, AnalysisPlan.model_validate(data)
         raise ValueError(f"Choix de méthode invalide : {data!r}")
     return method_id, None
 
@@ -130,7 +138,37 @@ def build_analysis_plan(
     catalog = get_method_catalog(data_dictionary=data_dictionary)
 
     # Étape 1 : sélection méthode (catalogue compact uniquement)
-    selected_method, direct_plan = _choose_method_or_plan(question, data_dictionary, llm, catalog)
+    try:
+        selected_method, direct_plan = _choose_method_or_plan(question, data_dictionary, llm, catalog)
+    except Exception as first_err:
+        # Fallback robuste: ancien comportement en une étape (catalogue compact en contexte)
+        selected_method, direct_plan = None, None
+        context = f"""Question de recherche : {question}
+
+Dictionnaire de données (dataset '{data_dictionary.dataset_name}', {data_dictionary.n_rows} lignes, {data_dictionary.n_columns} colonnes) :
+{_variables_summary(data_dictionary)}
+
+Catalogue des méthodes disponibles (method_id à utiliser dans proposed_method) :
+{json.dumps(catalog, ensure_ascii=False, indent=2)}
+
+Propose un plan d'analyse structuré en respectant le schéma JSON attendu."""
+        response = llm.complete(
+            messages=[{"role": "system", "content": _PLANNER_SYSTEM_PROMPT}, {"role": "user", "content": context}],
+            response_schema=AnalysisPlan,
+        )
+        if response.structured_output and isinstance(response.structured_output, AnalysisPlan):
+            return validate_plan(response.structured_output, data_dictionary)
+        if response.text:
+            try:
+                plan = AnalysisPlan.model_validate_json(_extract_json(response.text))
+                return validate_plan(plan, data_dictionary)
+            except Exception as e:
+                raise ValueError(
+                    f"Le LLM n'a pas retourné un plan d'analyse valide. Erreur : {e}. "
+                    f"Texte brut reçu (début) : {response.text[:300]}"
+                ) from e
+        raise ValueError("Le LLM n'a retourné ni texte ni output structuré.") from first_err
+
     if direct_plan is not None:
         return validate_plan(direct_plan, data_dictionary)
 
