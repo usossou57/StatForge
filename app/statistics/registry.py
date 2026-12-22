@@ -151,7 +151,7 @@ def _register_v1_methods() -> None:
             (
                 "chi_square",
                 "Test du Khi-deux d'indépendance",
-                "inférence",
+                "inference",
                 ["catégorielle"],
                 ["catégorielle"],
                 "scipy.stats.chi2_contingency",
@@ -160,7 +160,7 @@ def _register_v1_methods() -> None:
             (
                 "t_test",
                 "Test t de Student",
-                "inférence",
+                "inference",
                 ["quantitative"],
                 ["binaire"],
                 "scipy.stats.ttest_ind",
@@ -169,7 +169,7 @@ def _register_v1_methods() -> None:
             (
                 "anova",
                 "Analyse de variance (ANOVA)",
-                "inférence",
+                "inference",
                 ["quantitative"],
                 ["catégorielle"],
                 "scipy.stats.f_oneway",
@@ -178,7 +178,7 @@ def _register_v1_methods() -> None:
             (
                 "linear_regression",
                 "Régression linéaire (OLS)",
-                "régression",
+                "regression",
                 ["quantitative"],
                 ["quantitative", "binaire", "catégorielle"],
                 "statsmodels.api.OLS",
@@ -187,7 +187,7 @@ def _register_v1_methods() -> None:
             (
                 "logistic_regression",
                 "Régression logistique binaire",
-                "régression",
+                "regression",
                 ["binaire"],
                 ["quantitative", "binaire", "catégorielle"],
                 "statsmodels.api.Logit",
@@ -196,7 +196,7 @@ def _register_v1_methods() -> None:
             (
                 "multinomial_logistic_regression",
                 "Régression logistique multinomiale",
-                "régression",
+                "regression",
                 ["catégorielle"],
                 ["quantitative", "binaire", "catégorielle"],
                 "statsmodels.api.MNLogit",
@@ -205,7 +205,7 @@ def _register_v1_methods() -> None:
             (
                 "firth_logistic",
                 "Régression logistique de Firth",
-                "régression",
+                "regression",
                 ["binaire"],
                 ["quantitative", "binaire", "catégorielle"],
                 "firth",
