@@ -20,13 +20,25 @@ def _available_types_from_dictionary(data_dictionary: DataDictionary) -> set[str
         if dtype == "numeric" or sem in {"continuous", "count"}:
             types.add("quantitative")
             types.add("numeric")
+            types.add("continuous")
         if sem == "binary":
             types.add("binary")
+            types.add("binaire")
             types.add("categorical")
         if dtype in {"categorical", "text"} or sem in {"ordinal"}:
             types.add("categorical")
+            types.add("catégorielle")
+            types.add("categorielle")
+        if sem == "ordinal":
+            types.add("ordinal")
         if sem == "count":
             types.add("count")
+        if sem in {"duration", "time_to_event", "survival_time"}:
+            types.add("duration")
+            types.add("time_to_event")
+    # compat: certaines méthodes utilisent des libellés FR
+    if "quantitative" in types:
+        types.add("continuous")
     return types
 
 
