@@ -912,7 +912,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | T32.6 | Banc de contrôle des données sortantes | tests/privacy/ | ✅ |
 | **33** | **Interface académique** | | |
 | T33.1 | Navigation multipage | app/ui/pages/ | ✅ |
-| T33.2 | Accueil | app/ui/pages/home.py | ⬜ |
+| T33.2 | Accueil | app/ui/pages/home.py | ✅ |
 | T33.3 | Internationalisation FR/EN | app/core/i18n.py | ⬜ |
 | T33.4 | Thèmes clair/sombre | .streamlit/config.toml | ⬜ |
 | T33.5 | Recherche de méthodes | app/ui/pages/analyses.py | ⬜ |

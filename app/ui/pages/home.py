@@ -14,7 +14,7 @@ def render() -> None:
     state.init_state()
     st.title("🏠 Accueil")
     st.markdown(
-        "Bienvenue dans StatForge. Ouvrez un projet existant ou importez des "
+        "Bienvenue dans StatForge. Créez ou ouvrez un projet, puis importez des "
         "données pour démarrer une analyse."
     )
 
@@ -26,10 +26,15 @@ def render() -> None:
     with col1:
         st.subheader("Projets récents")
         if not projects:
-            st.info("Aucun projet pour le moment. Importez un fichier depuis la page Données.")
+            st.info(
+                "Aucun projet pour le moment. Créez un projet ou importez un fichier "
+                "depuis la page Données."
+            )
         else:
-            for project in projects[:5]:
-                label = f"{project.get('name', 'Projet')} — {project.get('created_at', '')}"
+            for project in projects[:8]:
+                name = project.get("name") or "Projet sans nom"
+                created = project.get("created_at") or ""
+                label = f"{name} — {created}" if created else name
                 if st.button(label, key=f"home_project_{project['project_id']}"):
                     state.update(
                         current_project_id=project["project_id"],
@@ -47,9 +52,9 @@ def render() -> None:
     with col2:
         st.subheader("Dernières analyses")
         if not analyses:
-            st.info("Aucune analyse sauvegardée.")
+            st.info("Aucune analyse sauvegardée pour le moment.")
         else:
-            for entry in analyses[:5]:
+            for entry in analyses[:8]:
                 label = (
                     f"{entry.get('method', 'analyse')} — "
                     f"{entry.get('dataset_name') or entry.get('project_name') or 'dataset'}"
@@ -64,12 +69,36 @@ def render() -> None:
 
     st.markdown("---")
     st.subheader("Démarrer")
-    a, b = st.columns(2)
+    a, b, c = st.columns(3)
     with a:
+        with st.form("home_create_project"):
+            new_name = st.text_input("Nom du nouveau projet", placeholder="Mon étude")
+            submitted = st.form_submit_button("➕ Créer un projet")
+        if submitted:
+            name = new_name.strip() or "Nouveau projet"
+            try:
+                project_id = projects_service.create_project(ctx, name)
+                state.update(
+                    current_project_id=project_id,
+                    current_dataset_id=None,
+                    dataset_name=name,
+                    file_uploaded=False,
+                    df=None,
+                    dataset_overview=None,
+                    data_dictionary=None,
+                    current_result=None,
+                    current_analysis_id=None,
+                )
+                st.success(f"Projet créé : {name}")
+                state.request_navigation("data")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Impossible de créer le projet : {exc}")
+    with b:
         if st.button("📁 Importer des données", type="primary"):
             state.request_navigation("data")
             st.rerun()
-    with b:
+    with c:
         if st.button("🗂️ Ouvrir un projet"):
             state.request_navigation("project")
             st.rerun()
