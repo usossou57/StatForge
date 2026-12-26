@@ -7,63 +7,53 @@ Interface utilisateur pour l'IDE Statistique, respectant les contraintes :
 
 from __future__ import annotations
 
-import os
-import tempfile
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pandas as pd
 import streamlit as st
 
-from app.data.models import DataDictionary
-from app.data.profiling import build_data_dictionary, profile_dataset
+from app.core.context import RuntimeContext
+from app.services import analyses as analyses_service
+from app.services import data as data_service
+from app.services import projects as projects_service
+from app.services import reports as reports_service
 
 
-def _generate_print_suffix(method: str) -> str:
-    """Génère un bloc print() adapté à la méthode statistique.
+def _runtime_context() -> RuntimeContext:
+    """Contexte desktop local implicite pour cette session UI."""
+    return RuntimeContext(
+        mode="desktop",
+        user_id="local",
+        data_root=Path.home() / ".local" / "share" / "statforge",
+    )
 
-    Args:
-        method: Nom de la méthode (ex: 'chi_square', 'linear_regression').
 
-    Returns:
-        Code Python à ajouter à la fin du script pour afficher les résultats.
+def _load_analysis_entry(
+    ctx: RuntimeContext, entry: dict[str, Any]
+) -> Any:
+    """Charge une analyse archivée et met à jour l'état de session.
+
+    Si l'analyse appartient à un autre projet que le projet courant, les
+    données en mémoire sont réinitialisées pour éviter d'associer un
+    résultat à un jeu de données qui n'est pas le sien.
     """
-    suffixes = {
-        "chi_square": (
-            "print('=== Résultats du test du chi-carré ===')\n"
-            "print(f'Statistique chi2 : {chi2:.4f}')\n"
-            "print(f'p-value : {p:.4e}')\n"
-            "print(f'Degrés de liberté : {dof}')\n"
-            "print('\\nTable de contingence :')\n"
-            "print(contingency)\n"
-        ),
-        "t_test": (
-            "print('=== Résultats du test t ===')\n"
-            "print(f'Statistique t : {t_stat:.4f}')\n"
-            "print(f'p-value : {p_value:.4e}')\n"
-            "print(f'Degrés de liberté : {dof}')\n"
-        ),
-        "anova": (
-            "print('=== Résultats de l\\'ANOVA ===')\n"
-            "print(f'Statistique F : {f_stat:.4f}')\n"
-            "print(f'p-value : {p_value:.4e}')\n"
-            "print(f'Degrés de liberté (inter) : {df_between}')\n"
-            "print(f'Degrés de liberté (intra) : {df_within}')\n"
-        ),
-        "linear_regression": (
-            "print('=== Résultats de la régression linéaire ===')\n"
-            "print(model.summary())\n"
-        ),
-        "logistic_regression": (
-            "print('=== Résultats de la régression logistique ===')\n"
-            "print(model.summary())\n"
-        ),
-        "multinomial_logistic_regression": (
-            "print('=== Résultats de la régression logistique multinomiale ===')\n"
-            "print(model.summary())\n"
-        ),
-    }
-    return suffixes.get(method, "")
+    result = analyses_service.load_analysis_result(
+        ctx, entry["project_id"], entry["analysis_id"]
+    )
+    if st.session_state.get("current_project_id") != entry["project_id"]:
+        st.session_state["df"] = None
+        st.session_state["file_uploaded"] = False
+        st.session_state["current_dataset_id"] = None
+        st.session_state["dataset_overview"] = None
+        st.session_state["data_dictionary"] = None
+        st.session_state["uploaded_file_id"] = None
+    st.session_state["current_project_id"] = entry["project_id"]
+    st.session_state["current_analysis_id"] = entry["analysis_id"]
+    st.session_state["dataset_name"] = entry.get("dataset_name") or "Inconnu"
+    st.session_state["current_result"] = result
+    st.session_state["research_question"] = entry.get("research_question") or ""
+    return result
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -97,12 +87,6 @@ if "data_dictionary" not in st.session_state:
 if "profile" not in st.session_state:
     st.session_state["profile"] = None
 
-if "temp_file_path" not in st.session_state:
-    st.session_state["temp_file_path"] = None
-
-if "file_extension" not in st.session_state:
-    st.session_state["file_extension"] = ".csv"
-
 if "chat_history" not in st.session_state:
     st.session_state["chat_history"] = []
 
@@ -114,6 +98,18 @@ if "current_result" not in st.session_state:
 
 if "current_project_id" not in st.session_state:
     st.session_state["current_project_id"] = None
+
+if "current_dataset_id" not in st.session_state:
+    st.session_state["current_dataset_id"] = None
+
+if "current_analysis_id" not in st.session_state:
+    st.session_state["current_analysis_id"] = None
+
+if "dataset_overview" not in st.session_state:
+    st.session_state["dataset_overview"] = None
+
+if "uploaded_file_id" not in st.session_state:
+    st.session_state["uploaded_file_id"] = None
 
 if "just_updated_project_id" not in st.session_state:
     st.session_state["just_updated_project_id"] = None
@@ -149,14 +145,14 @@ st.sidebar.markdown("---")
 # T27.6 — Navigateur de méthodes
 with st.sidebar.expander("📚 Navigateur de méthodes"):
     try:
-        from app.statistics.registry import list_methods
-        _methods = list_methods()
-        _families = sorted({m.family for m in _methods})
+        _ctx = _runtime_context()
+        _methods = analyses_service.list_methods_summary(_ctx)
+        _families = sorted({m["family"] for m in _methods})
         _fam = st.selectbox("Famille", ["Toutes"] + _families, key="method_browser_family")
-        _shown = _methods if _fam == "Toutes" else [m for m in _methods if m.family == _fam]
+        _shown = _methods if _fam == "Toutes" else [m for m in _methods if m["family"] == _fam]
         st.caption(f"{len(_shown)} méthode(s)")
         for _m in _shown[:50]:
-            st.markdown(f"- **{_m.method_id}** — {_m.label_fr}")
+            st.markdown(f"- **{_m['method_id']}** — {_m['label_fr']}")
         if len(_shown) > 50:
             st.caption(f"… +{len(_shown)-50} autres")
     except Exception as _e:
@@ -171,7 +167,7 @@ with st.sidebar.expander("❓ Aide contextuelle"):
         "analyse": "Décrivez votre question. L'IA propose un plan (méthode + variables) ; vous confirmez avant exécution.",
         "rapport": "Générez un rapport à partir du dernier résultat. Les exports sont produits localement.",
     }
-    st.markdown(_help.get(_page, "Sélectionnez une page."))
+    st.markdown(_help.get(_page or "", "Sélectionnez une page."))
 
 st.sidebar.markdown("---")
 
@@ -233,41 +229,40 @@ if st.session_state["current_page"] == "upload":
         help="Formats supportés : CSV, Excel (XLSX/XLS), SPSS (SAV)",
     )
 
-    if uploaded_file is not None or st.session_state["file_uploaded"]:
-        if uploaded_file is not None:
-            file_extension = Path(uploaded_file.name).suffix.lower()
-
+    ctx = _runtime_context()
+    if uploaded_file is not None:
+        upload_identity = getattr(uploaded_file, "file_id", None) or (
+            uploaded_file.name,
+            getattr(uploaded_file, "size", None),
+        )
+        if upload_identity != st.session_state.get("uploaded_file_id"):
+            project_id_created: str | None = None
             try:
-                if file_extension == ".csv":
-                    df = pd.read_csv(uploaded_file)
-                elif file_extension in (".xlsx", ".xls"):
-                    df = pd.read_excel(uploaded_file)
-                elif file_extension == ".sav":
-                    try:
-                        import pyreadstat
-
-                        df, _ = pyreadstat.read_sav(uploaded_file)
-                    except ImportError:
-                        st.error(
-                            "Le support des fichiers SPSS (.sav) nécessite le package "
-                            "`pyreadstat`. Installez-le avec : `uv add pyreadstat`"
-                        )
-                        st.stop()
-                else:
-                    st.error(f"Format non supporté : {file_extension}")
-                    st.stop()
-
-                with tempfile.NamedTemporaryFile(
-                    delete=False, suffix=file_extension, prefix="statforge_"
-                ) as tmp:
-                    tmp.write(uploaded_file.getvalue())
-                    tmp_path = tmp.name
+                project_id_created = projects_service.create_project(
+                    ctx, uploaded_file.name
+                )
+                metadata = data_service.import_dataset_bytes(
+                    ctx,
+                    project_id_created,
+                    uploaded_file.name,
+                    uploaded_file.getvalue(),
+                )
+                dataset_id = metadata["dataset_id"]
+                overview = data_service.get_dataset_overview(
+                    ctx, project_id_created, dataset_id
+                )
+                df = data_service.load_dataset(
+                    ctx, project_id_created, dataset_id
+                )
 
                 st.session_state["df"] = df
                 st.session_state["dataset_name"] = uploaded_file.name
                 st.session_state["file_uploaded"] = True
-                st.session_state["temp_file_path"] = tmp_path
-                st.session_state["file_extension"] = file_extension
+                st.session_state["current_project_id"] = project_id_created
+                st.session_state["current_dataset_id"] = dataset_id
+                st.session_state["current_analysis_id"] = None
+                st.session_state["dataset_overview"] = overview
+                st.session_state["uploaded_file_id"] = upload_identity
 
                 st.session_state["data_dictionary"] = None
                 st.session_state["profile"] = None
@@ -276,24 +271,59 @@ if st.session_state["current_page"] == "upload":
                 st.session_state["current_result"] = None
 
                 st.success(
-                    f"✅ Fichier chargé avec succès : {len(df)} lignes, {len(df.columns)} colonnes"
+                    f"✅ Fichier chargé avec succès : {overview['rows']} lignes, {overview['columns']} colonnes"
                 )
-
             except Exception as e:
+                if project_id_created is not None:
+                    try:
+                        projects_service.delete_project(
+                            ctx, project_id_created, confirm=True
+                        )
+                    except Exception:
+                        pass
                 st.error(f"❌ Erreur lors de la lecture du fichier : {e}")
                 st.exception(e)
                 st.stop()
 
+    if st.session_state.get("file_uploaded", False):
         df = st.session_state["df"]
-        dataset_name = st.session_state["dataset_name"]
 
         if df is None:
             st.error("❌ Données non disponibles. Veuillez re-uploader votre fichier.")
             st.stop()
 
+        overview_state = st.session_state.get("dataset_overview")
+        if not isinstance(overview_state, dict):
+            project_id = st.session_state.get("current_project_id")
+            dataset_id = st.session_state.get("current_dataset_id")
+            if project_id and dataset_id:
+                try:
+                    overview_state = data_service.get_dataset_overview(
+                        ctx, project_id, dataset_id
+                    )
+                    st.session_state["dataset_overview"] = overview_state
+                except Exception as e:
+                    st.error(
+                        f"❌ Erreur lors de la génération du dictionnaire : {e}"
+                    )
+                    st.exception(e)
+                    st.stop()
+            else:
+                st.error(
+                    "❌ Données non disponibles. Veuillez re-uploader votre fichier."
+                )
+                st.stop()
+        overview = overview_state
+
+        st.session_state["data_dictionary"] = overview["dictionary"]
+        st.session_state["profile"] = overview["profile"]
+        data_dictionary = overview["dictionary"]
+
         st.subheader("👁️ Aperçu des données")
-        st.dataframe(df.head(10), use_container_width=True)
-        st.markdown(f"*Affichage des 10 premières lignes sur {len(df)}.*")
+        st.dataframe(overview["preview"], use_container_width=True)
+        st.markdown(
+            f"*Affichage des 10 premières lignes sur {overview['rows']}.*"
+        )
 
         st.subheader(" Dictionnaire de données")
         st.markdown(
@@ -301,25 +331,6 @@ if st.session_state["current_page"] == "upload":
             "de la structure du fichier. Il sera utilisé par l'agent LLM "
             "pour proposer des analyses (sans jamais envoyer les données brutes)."
         )
-
-        if st.session_state["data_dictionary"] is None:
-            temp_path = st.session_state["temp_file_path"]
-            try:
-                data_dictionary = build_data_dictionary(
-                    df=df,
-                    dataset_name=dataset_name,
-                    source_path=temp_path,
-                )
-                profile = profile_dataset(df)
-                st.session_state["data_dictionary"] = data_dictionary
-                st.session_state["profile"] = profile
-            except Exception as e:
-                st.error(f"❌ Erreur lors de la génération du dictionnaire : {e}")
-                st.exception(e)
-                st.stop()
-
-        data_dictionary = st.session_state["data_dictionary"]
-        profile = st.session_state["profile"]
 
         st.markdown(f"**Dataset :** {data_dictionary.dataset_name}")
         st.markdown(
@@ -329,26 +340,7 @@ if st.session_state["current_page"] == "upload":
         st.markdown("---")
 
         st.markdown("### Variables détectées")
-        variables_data = []
-        for var_name, var_info in data_dictionary.variables.items():
-            if var_name in df.columns:
-                missing_count = int(df[var_name].isna().sum())
-            else:
-                missing_count = 0
-
-            variables_data.append(
-                {
-                    "Nom": var_name,
-                    "Type": var_info.dtype,
-                    "Type sémantique": var_info.semantic_type or "N/A",
-                    "Modalités": ", ".join(var_info.levels[:5])
-                    if var_info.levels
-                    else "N/A",
-                    "Valeurs manquantes": missing_count,
-                }
-            )
-
-        variables_df = pd.DataFrame(variables_data)
+        variables_df = pd.DataFrame(overview["variables_table"])
         st.dataframe(variables_df, use_container_width=True)
 
         st.subheader("📊 Statistiques descriptives")
@@ -356,27 +348,22 @@ if st.session_state["current_page"] == "upload":
 
         with col1:
             st.markdown("**Variables numériques**")
-            numeric_vars = [
-                var_name
-                for var_name, var_info in data_dictionary.variables.items()
-                if var_info.dtype == "numeric" and var_name in df.columns
-            ]
-            if numeric_vars:
-                st.dataframe(df[numeric_vars].describe(), use_container_width=True)
+            if overview["numeric_describe"] is not None:
+                st.dataframe(
+                    overview["numeric_describe"], use_container_width=True
+                )
             else:
                 st.info("Aucune variable numérique détectée.")
 
         with col2:
             st.markdown("**Variables catégorielles**")
-            categorical_vars = [
-                var_name
-                for var_name, var_info in data_dictionary.variables.items()
-                if var_info.dtype == "categorical" and var_name in df.columns
-            ]
-            if categorical_vars:
-                for var in categorical_vars[:5]:
-                    st.markdown(f"**{var}** : {df[var].nunique()} modalités uniques")
-                    st.text(df[var].value_counts().head(3).to_string())
+            categorical_summaries = overview["categorical_summaries"]
+            if categorical_summaries:
+                for summary in categorical_summaries:
+                    st.markdown(
+                        f"**{summary['var']}** : {summary['n_unique']} modalités uniques"
+                    )
+                    st.text(summary["top_values"])
                     st.markdown("---")
             else:
                 st.info("Aucune variable catégorielle détectée.")
@@ -411,77 +398,79 @@ elif st.session_state["current_page"] == "donnees":
             st.warning("⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire'.")
         st.stop()
 
-    from app.data.manager import DataManager
-    from app.data.transform_log import TransformLog
+    ctx = _runtime_context()
+    project_id = st.session_state.get("current_project_id")
+    dataset_id = st.session_state.get("current_dataset_id")
+    if not project_id or not dataset_id:
+        st.error(
+            "❌ Données non disponibles. Veuillez re-uploader votre fichier."
+        )
+        st.stop()
 
-    df = cast(pd.DataFrame, st.session_state["df"])
-    if st.session_state.get("transform_log") is None:
-        st.session_state["transform_log"] = TransformLog()
-    log = st.session_state["transform_log"]
-    if not isinstance(log, TransformLog):
-        log = TransformLog()
-    manager = DataManager(
-        df=df.copy(),
-        log=TransformLog.from_json(log.to_json()),
-        _undo_stack=st.session_state.get("undo_stack", []),
-        _redo_stack=st.session_state.get("redo_stack", []),
-    )
+    try:
+        view = data_service.get_dataset_edit_view(ctx, project_id, dataset_id)
+    except Exception as e:
+        st.error(f"❌ Impossible de charger les données : {e}")
+        st.exception(e)
+        st.stop()
 
+    editor_df = cast(pd.DataFrame, view["df"])
     st.subheader("Éditeur de données")
-    edited_df = st.data_editor(manager.df, num_rows="dynamic", use_container_width=True, key="data_editor_main")
+    edited_df = st.data_editor(
+        editor_df,
+        num_rows="dynamic",
+        use_container_width=True,
+        key="data_editor_main",
+    )
     col_a, col_b, col_c = st.columns(3)
     with col_a:
         if st.button("✅ Appliquer les modifications", type="primary"):
-            step = manager.apply_edit(
-                edited_df,
-                operation="manual_edit",
-                params={"source": "ui_data_editor"},
-                columns_in=list(df.columns),
-                columns_out=list(edited_df.columns),
-                code="# Édition manuelle via st.data_editor (UI)",
-            )
-            if step is None:
-                st.info("Aucune modification détectée.")
-            else:
-                st.session_state["df"] = manager.df
-                st.session_state["transform_log"] = manager.log
-                st.session_state["undo_stack"] = manager._undo_stack
-                st.session_state["redo_stack"] = manager._redo_stack
-                st.success(f"Modification appliquée ({step.step_id}).")
-                st.rerun()
+            try:
+                updated_df, step = data_service.apply_manual_edit(
+                    ctx, project_id, dataset_id, edited_df
+                )
+                if step is None:
+                    st.info("Aucune modification détectée.")
+                else:
+                    st.session_state["df"] = updated_df
+                    st.session_state["dataset_overview"] = None
+                    st.success(f"Modification appliquée ({step.step_id}).")
+                    st.rerun()
+            except Exception as e:
+                st.error(f"❌ Impossible d'appliquer les modifications : {e}")
+                st.exception(e)
     with col_b:
-        if st.button("↩️ Annuler", disabled=not manager.can_undo()):
-            if manager.undo():
-                st.session_state["df"] = manager.df
-                st.session_state["transform_log"] = manager.log
-                st.session_state["undo_stack"] = manager._undo_stack
-                st.session_state["redo_stack"] = manager._redo_stack
-                st.rerun()
+        if st.button("↩️ Annuler", disabled=not view["can_undo"]):
+            try:
+                restored = data_service.undo_dataset_edit(
+                    ctx, project_id, dataset_id
+                )
+                if restored is not None:
+                    st.session_state["df"] = restored
+                    st.session_state["dataset_overview"] = None
+                    st.rerun()
+            except Exception as e:
+                st.error(f"❌ Impossible d'annuler la modification : {e}")
+                st.exception(e)
     with col_c:
-        if st.button("↪️ Rétablir", disabled=not manager.can_redo()):
-            if manager.redo():
-                st.session_state["df"] = manager.df
-                st.session_state["transform_log"] = manager.log
-                st.session_state["undo_stack"] = manager._undo_stack
-                st.session_state["redo_stack"] = manager._redo_stack
-                st.rerun()
+        if st.button("↪️ Rétablir", disabled=not view["can_redo"]):
+            try:
+                restored = data_service.redo_dataset_edit(
+                    ctx, project_id, dataset_id
+                )
+                if restored is not None:
+                    st.session_state["df"] = restored
+                    st.session_state["dataset_overview"] = None
+                    st.rerun()
+            except Exception as e:
+                st.error(f"❌ Impossible de rétablir la modification : {e}")
+                st.exception(e)
 
     st.subheader("Journal des transformations")
-    log = st.session_state.get("transform_log")
-    if isinstance(log, TransformLog) and log.steps:
-        rows = []
-        for step in log.steps:
-            rows.append({
-                "step": step.step_id,
-                "operation": step.operation,
-                "lignes_avant": step.n_rows_before,
-                "lignes_après": step.n_rows_after,
-                "colonnes_entree": ", ".join(step.columns_in[:5]),
-                "colonnes_sortie": ", ".join(step.columns_out[:5]),
-            })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True)
+    if view["has_steps"]:
+        st.dataframe(pd.DataFrame(view["log_rows"]), use_container_width=True)
         with st.expander("Voir le script Python reproductible"):
-            st.code(log.to_python_script(), language="python")
+            st.code(view["script"], language="python")
     else:
         st.info("Aucune transformation enregistrée pour le moment.")
 
@@ -567,10 +556,12 @@ elif st.session_state["current_page"] == "analyse":
         )
         st.stop()
 
+    ctx = _runtime_context()
     df = cast(pd.DataFrame, st.session_state.get("df"))
-    data_dictionary = cast(DataDictionary, st.session_state.get("data_dictionary"))
+    data_dictionary = st.session_state.get("data_dictionary")
+    project_id = st.session_state.get("current_project_id")
 
-    if df is None or data_dictionary is None:
+    if df is None or data_dictionary is None or not project_id:
         st.error(
             "❌ Données ou dictionnaire manquant. Veuillez re-uploader votre fichier."
         )
@@ -601,43 +592,11 @@ elif st.session_state["current_page"] == "analyse":
         else:
             with st.spinner("Génération du plan d'analyse via le LLM..."):
                 try:
-                    from app.planner.planner import build_analysis_plan
-
-                    if provider_name == "Gemini":
-                        from app.agent.llm_provider import GeminiProvider
-
-                        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-                        if not api_key:
-                            st.error(
-                                "❌ Clé API Gemini non configurée. Définissez la variable GEMINI_API_KEY (ou GOOGLE_API_KEY)."
-                            )
-                            st.stop()
-                        llm = GeminiProvider(api_key=api_key)
-                    elif provider_name == "DeepSeek":
-                        from app.agent.llm_provider import DeepSeekProvider
-
-                        api_key = os.environ.get("DEEPSEEK_API_KEY")
-                        if not api_key:
-                            st.error(
-                                "❌ Clé API DeepSeek non configurée. Définissez la variable DEEPSEEK_API_KEY."
-                            )
-                            st.stop()
-                        llm = DeepSeekProvider(api_key=api_key)
-                    else:
-                        from app.agent.llm_provider import GroqProvider
-
-                        api_key = os.environ.get("GROQ_API_KEY")
-                        if not api_key:
-                            st.error(
-                                "❌ Clé API Groq non configurée. Définissez la variable GROQ_API_KEY."
-                            )
-                            st.stop()
-                        llm = GroqProvider(api_key=api_key)
-
-                    plan = build_analysis_plan(
-                        question=research_question,
-                        data_dictionary=data_dictionary,
-                        llm=llm,
+                    plan = analyses_service.generate_analysis_plan(
+                        ctx,
+                        research_question,
+                        data_dictionary,
+                        provider_name=provider_name,
                     )
 
                     st.session_state["current_plan"] = plan
@@ -648,14 +607,16 @@ elif st.session_state["current_page"] == "analyse":
                     st.success("✅ Plan d'analyse généré avec succès !")
 
                 except Exception as e:
+                    if str(e).startswith("Clé API"):
+                        st.error(f"❌ {e}")
+                        st.stop()
                     st.error(f"❌ Erreur lors de la génération du plan : {e}")
                     st.exception(e)
 
     if st.session_state["current_plan"] is not None:
         plan = st.session_state["current_plan"]
-        from app.planner.planner import needs_clarification
 
-        if needs_clarification(plan):
+        if analyses_service.plan_needs_clarification(ctx, plan):
             st.warning(
                 "⚠️ Le plan a une confiance faible. Une clarification est nécessaire."
             )
@@ -718,64 +679,25 @@ elif st.session_state["current_page"] == "analyse":
             ):
                 with st.spinner("Exécution de l'analyse statistique..."):
                     try:
-                        from app.agent.tools import execute_tool
-
-                        method_name = plan.proposed_method
-                        if not method_name.startswith(
-                            "run_"
-                        ) and not method_name.startswith("check_"):
-                            method_name = f"run_{method_name}"
-
-                        if method_name == "run_chi_square":
-                            arguments = {
-                                "var1": plan.outcome_variable,
-                                "var2": plan.predictor_variables[0]
-                                if plan.predictor_variables
-                                else None,
-                            }
-                        elif method_name in ("run_t_test", "run_anova"):
-                            arguments = {
-                                "outcome": plan.outcome_variable,
-                                "group": plan.predictor_variables[0]
-                                if plan.predictor_variables
-                                else None,
-                            }
-                        else:
-                            arguments = {
-                                "outcome": plan.outcome_variable,
-                                "predictors": plan.predictor_variables,
-                            }
-                            if plan.reference_category:
-                                arguments["reference_category"] = (
-                                    plan.reference_category
-                                )
-
-                        result = execute_tool(
-                            name=method_name, arguments=arguments, df=df
+                        analysis_id, result = analyses_service.execute_analysis(
+                            ctx,
+                            project_id,
+                            df,
+                            plan,
+                            research_question=plan.research_question,
+                            dataset_name=st.session_state.get(
+                                "dataset_name", "dataset"
+                            ),
                         )
 
                         st.session_state["current_result"] = result
+                        st.session_state["current_analysis_id"] = analysis_id
                         st.session_state["chat_history"].append(
                             {
                                 "role": "assistant",
                                 "content": f"Analyse exécutée : {plan.proposed_method}",
                             }
                         )
-                        # T27.6 — sauvegarde automatique du projet courant
-                        try:
-                            from app.reproducibility.project import build_project_from_analysis, save_analysis
-                            _project = build_project_from_analysis(
-                                result,
-                                research_question=plan.research_question,
-                                dataset_name=st.session_state.get("dataset_name", "dataset"),
-                                dataset_rows=len(df),
-                                dataset_columns=len(df.columns),
-                            )
-                            _saved = save_analysis(_project, "projects")
-                            st.session_state["current_project_id"] = _project.project_id
-                            st.session_state["last_saved_project_path"] = _saved
-                        except Exception as _save_err:
-                            st.warning(f"Sauvegarde automatique du projet impossible : {_save_err}")
                         st.success("✅ Analyse exécutée avec succès !")
 
                     except Exception as e:
@@ -849,10 +771,8 @@ elif st.session_state["current_page"] == "analyse":
                 st.markdown("### Code reproductible")
                 st.code(result.generated_code, language="python")
 
-                from app.agent.orchestrator import propose_correction
-
-                correction_proposal = propose_correction(
-                    diagnostics=result.diagnostics, plan=plan
+                correction_proposal = analyses_service.propose_analysis_correction(
+                    ctx, result.diagnostics, plan
                 )
 
                 if correction_proposal:
@@ -875,17 +795,17 @@ elif st.session_state["current_page"] == "analyse":
                     ):
                         with st.spinner("Application de la correction..."):
                             try:
-                                from app.agent.orchestrator import (
-                                    execute_confirmed_action,
-                                )
-
-                                corrected_result = execute_confirmed_action(
-                                    action=correction_proposal,
-                                    df=df,
-                                    data_dictionary=data_dictionary,
-                                    confirmed=True,
+                                corrected_result = (
+                                    analyses_service.apply_analysis_correction(
+                                        ctx,
+                                        df,
+                                        data_dictionary,
+                                        correction_proposal,
+                                        confirmed=True,
+                                    )
                                 )
                                 st.session_state["current_result"] = corrected_result
+                                st.session_state["current_analysis_id"] = None
                                 st.success("✅ Correction appliquée avec succès !")
                                 st.rerun()
                             except Exception as e:
@@ -915,6 +835,7 @@ elif st.session_state["current_page"] == "analyse":
             st.session_state["chat_history"] = []
             st.session_state["current_plan"] = None
             st.session_state["current_result"] = None
+            st.session_state["current_analysis_id"] = None
             st.rerun()
 
 
@@ -926,46 +847,46 @@ elif st.session_state["current_page"] == "projets":
     st.title("🗂️ Projets")
     st.markdown("Liste des analyses sauvegardées (projets) et réouverture.")
 
-    from app.reproducibility.project import list_projects, load_project
-    from app.results.models import AnalysisResult
-
-    projects_dir = "projects"
-    projects = list_projects(projects_dir)
-    if not projects:
+    ctx = _runtime_context()
+    analyses = analyses_service.list_all_analyses(ctx)
+    if not analyses:
         st.info("Aucun projet sauvegardé pour le moment.")
     else:
-        st.dataframe(pd.DataFrame(projects), use_container_width=True)
-        ids = [p["project_id"] for p in projects]
-        selected = st.selectbox("Ouvrir une analyse sauvegardée", ids, key="project_open_select")
+        display_rows = [
+            {
+                "analysis_id": entry["analysis_id"],
+                "project_id": entry["project_id"],
+                "project_name": entry.get("project_name", ""),
+                "created_at": entry.get("created_at"),
+                "dataset_name": entry.get("dataset_name"),
+                "method": entry.get("method"),
+                "research_question": entry.get("research_question"),
+            }
+            for entry in analyses
+        ]
+        st.dataframe(pd.DataFrame(display_rows), use_container_width=True)
+        ids = [entry["analysis_id"] for entry in analyses]
+        selected = st.selectbox(
+            "Ouvrir une analyse sauvegardée",
+            ids,
+            key="project_open_select",
+        )
 
         def _load_selected_project() -> tuple[bool, str]:
-            selected_meta = next((p for p in projects if p["project_id"] == selected), None)
+            selected_meta = next(
+                (entry for entry in analyses if entry["analysis_id"] == selected),
+                None,
+            )
             if selected_meta is None:
                 return False, "Projet introuvable."
-            proj = load_project(selected_meta["file_path"])
-            st.session_state["current_project_id"] = proj.project_id
-            st.session_state["dataset_name"] = proj.dataset_name
-            # Rendre le résultat disponible pour la page Rapport/Analyse
-            st.session_state["current_result"] = AnalysisResult(
-                method=proj.method,
-                dataset_id=proj.dataset_name,
-                variables=proj.variables,
-                sample_size=proj.sample_size,
-                preprocessing=[p.get("description", str(p)) if isinstance(p, dict) else str(p) for p in proj.preprocessing],
-                estimates=proj.estimates,
-                standard_errors={},
-                confidence_intervals={},
-                p_values=proj.p_values,
-                model_metrics=proj.model_metrics,
-                diagnostics=proj.diagnostics,
-                warnings=proj.warnings,
-                assumptions_checked=proj.assumptions_checked,
-                generated_code=proj.generated_code,
-                execution_log=proj.execution_log,
-                software_versions=proj.software_versions,
+            try:
+                result = _load_analysis_entry(ctx, selected_meta)
+            except Exception as exc:
+                return False, f"Erreur lors du chargement : {exc}"
+            return (
+                True,
+                f"Projet chargé : {selected_meta['analysis_id']} ({result.method}).",
             )
-            st.session_state["research_question"] = proj.research_question
-            return True, f"Projet chargé : {proj.project_id} ({proj.method})."
 
         col_load, col_open = st.columns(2)
         with col_load:
@@ -1011,12 +932,11 @@ elif st.session_state["current_page"] == "rapport":
             "Le rapport reste disponible ; pour rejouer/modifier les données, rechargez le fichier source dans 'Upload & Dictionnaire'."
         )
 
-    # Récupération défensive des variables au début de la page Rapport
+    ctx = _runtime_context()
     result = st.session_state["current_result"]
     dataset_name = st.session_state.get("dataset_name", "Inconnu")
-    df = cast(pd.DataFrame, st.session_state.get("df"))
-    temp_file_path = st.session_state.get("temp_file_path")
-    file_extension = st.session_state.get("file_extension", ".csv")
+    project_id = st.session_state.get("current_project_id")
+    dataset_id = st.session_state.get("current_dataset_id")
 
     st.markdown(f"**Dataset :** {dataset_name}")
     st.markdown(f"**Méthode :** {result.method}")
@@ -1032,10 +952,8 @@ elif st.session_state["current_page"] == "rapport":
 
     st.subheader("2. Rapport généré")
     try:
-        from app.reports.generator import generate_report
-
-        report_content = generate_report(
-            result=result, output_format=report_format.lower()
+        report_content = reports_service.generate_report(
+            ctx, result, report_format.lower()
         )
 
         if report_format == "HTML":
@@ -1067,27 +985,23 @@ elif st.session_state["current_page"] == "rapport":
     st.markdown("---")
     st.subheader("4. Visualisations statistiques")
     try:
-        from app.reports.visualizer import generate_coefficient_plot
-
-        plot_path = generate_coefficient_plot(
-            result=result,
-            output_dir="reports/plots",
-            filename=f"coef_plot_{result.method}.png",
+        if not project_id:
+            raise RuntimeError("Projet introuvable pour la visualisation.")
+        plot_bytes = reports_service.generate_coefficient_plot(
+            ctx, project_id, result
         )
-
-        if Path(plot_path).exists():
+        if plot_bytes:
             st.image(
-                plot_path,
+                plot_bytes,
                 caption=f"Visualisation — {result.method}",
                 use_container_width=True,
             )
-            with open(plot_path, "rb") as f:
-                st.download_button(
-                    label="📥 Télécharger le graphique (PNG)",
-                    data=f.read(),
-                    file_name=f"visualisation_{result.method}.png",
-                    mime="image/png",
-                )
+            st.download_button(
+                label="📥 Télécharger le graphique (PNG)",
+                data=plot_bytes,
+                file_name=f"visualisation_{result.method}.png",
+                mime="image/png",
+            )
         else:
             st.info("Aucun graphique généré.")
     except Exception as e:
@@ -1120,35 +1034,14 @@ elif st.session_state["current_page"] == "rapport":
         "▶️ Exécuter le code reproductible", type="primary", key="run_sandbox_btn"
     ):
         try:
-            from app.security.sandbox import run_sandboxed
-
-            sandbox_code = result.generated_code
-
-            if temp_file_path and Path(temp_file_path).exists():
-                # 1. Préfixer avec le chargement du fichier
-                if file_extension == ".csv":
-                    load_code = (
-                        f'import pandas as pd\ndf = pd.read_csv(r"{temp_file_path}")\n'
-                    )
-                elif file_extension in (".xlsx", ".xls"):
-                    load_code = f'import pandas as pd\ndf = pd.read_excel(r"{temp_file_path}")\n'
-                elif file_extension == ".sav":
-                    load_code = f'import pandas as pd\nimport pyreadstat\ndf, _ = pyreadstat.read_sav(r"{temp_file_path}")\n'
-                else:
-                    load_code = (
-                        f'import pandas as pd\ndf = pd.read_csv(r"{temp_file_path}")\n'
-                    )
-
-                sandbox_code = load_code + sandbox_code
-
-                # 2. Ajouter automatiquement un print() à la fin selon la méthode
-                print_suffix = _generate_print_suffix(result.method)
-                if print_suffix:
-                    sandbox_code += "\n" + print_suffix
-
+            if not project_id:
+                raise RuntimeError("Projet introuvable pour l'exécution.")
             with st.spinner("Exécution sécurisée en cours (timeout 15s)..."):
-                sandbox_result = run_sandboxed(
-                    code=sandbox_code, timeout_seconds=15, max_memory_mb=512
+                sandbox_result = reports_service.run_analysis_sandbox(
+                    ctx,
+                    project_id,
+                    result,
+                    dataset_id=dataset_id,
                 )
 
             st.markdown("### Résultat de l'exécution")
@@ -1207,53 +1100,37 @@ elif st.session_state["current_page"] == "rapport":
 
     if st.button("💾 Sauvegarder l'analyse", key="save_analysis_btn"):
         try:
-            from app.reproducibility.history import append_to_history
-            from app.reproducibility.project import (
-                build_project_from_analysis,
-                save_analysis,
+            if not project_id:
+                raise RuntimeError("Projet introuvable.")
+            saved_analysis_id = st.session_state.get("current_analysis_id")
+            if not saved_analysis_id:
+                loc_df = st.session_state.get("df")
+                if loc_df is None:
+                    raise ValueError(
+                        "Données manquantes pour l'archivage de l'analyse."
+                    )
+                saved_analysis_id = analyses_service.archive_analysis_result(
+                    ctx,
+                    project_id,
+                    cast(pd.DataFrame, loc_df),
+                    result,
+                    research_question=st.session_state.get(
+                        "research_question", "Inconnue"
+                    ),
+                    dataset_name=st.session_state.get(
+                        "dataset_name", "Inconnu"
+                    ),
+                )
+                st.session_state["current_analysis_id"] = saved_analysis_id
+            project_json = analyses_service.export_analysis_json(
+                ctx, project_id, saved_analysis_id
             )
-
-            # Récupération défensive locale
-            loc_dataset_name = st.session_state.get("dataset_name", "Inconnu")
-            loc_df = st.session_state.get("df")
-
-            dataset_rows = (
-                len(loc_df)
-                if loc_df is not None
-                else (result.sample_size if hasattr(result, "sample_size") else 0)
-            )
-            dataset_columns = len(loc_df.columns) if loc_df is not None else 0
-
-            project = build_project_from_analysis(
-                result=result,
-                research_question=st.session_state.get("research_question", "Inconnue"),
-                dataset_name=loc_dataset_name,
-                dataset_rows=dataset_rows,
-                dataset_columns=dataset_columns,
-                plan=st.session_state.get("current_plan"),
-            )
-            project_path = save_analysis(project, output_dir="projects")
-            st.session_state["current_project_id"] = project.project_id
-            st.success(f"✅ Projet sauvegardé : `{project_path}`")
-
-            append_to_history(
-                project_dir="projects",
-                project_id=project.project_id,
-                research_question=project.research_question,
-                method=project.method,
-                dataset_name=project.dataset_name,
-                dataset_hash=project.dataset_hash,
-                project_file=project_path,
-                status="success",
-            )
-
-            with open(project_path, "r", encoding="utf-8") as project_file_handle:
-                project_json = project_file_handle.read()
+            st.success(f"✅ Projet sauvegardé : `{saved_analysis_id}`")
 
             st.download_button(
                 label="📥 Télécharger le projet (JSON)",
                 data=project_json,
-                file_name=f"{project.project_id}.json",
+                file_name=f"{saved_analysis_id}.json",
                 mime="application/json",
             )
 
@@ -1273,106 +1150,47 @@ elif st.session_state["current_page"] == "rapport":
 
     if st.button("🔄 Rejouer l'analyse", key="replay_analysis_btn"):
         try:
-            import hashlib
-            import json
-            from pathlib import Path
-
-            from app.reproducibility.history import append_to_history, get_history
-            from app.reproducibility.project import (
-                build_project_from_analysis,
-                replay_analysis,
-                save_analysis,
-            )
-
-            # Récupération défensive
-            loc_dataset_name = st.session_state.get("dataset_name", "Inconnu")
-            loc_df = st.session_state.get("df")
-
-            dataset_rows = len(loc_df) if loc_df is not None else result.sample_size
-            dataset_columns = len(loc_df.columns) if loc_df is not None else 0
-
-            # ── ID DÉTERMINISTE (Méthode + Dataset) ────────────────────
-            stable_input = (result.method + loc_dataset_name).encode("utf-8")
-            stable_hash = hashlib.md5(stable_input).hexdigest()[:12]
-            project_id = f"statforge_{stable_hash}"
-
-            # Construction et sauvegarde
-            project = build_project_from_analysis(
-                result=result,
-                research_question=st.session_state.get("research_question", "Inconnue"),
-                dataset_name=loc_dataset_name,
-                dataset_rows=dataset_rows,
-                dataset_columns=dataset_columns,
-                plan=st.session_state.get("current_plan"),
-                project_id=project_id,
-            )
-            project_path = save_analysis(project, output_dir="projects")
-
-            # Vérification historique
-            entries = get_history("projects")
-            if not any(e["project_id"] == project_id for e in entries):
-                append_to_history(
-                    project_dir="projects",
-                    project_id=project_id,
-                    research_question=project.research_question,
-                    method=project.method,
-                    dataset_name=project.dataset_name,
-                    dataset_hash=project.dataset_hash,
-                    project_file=project_path,
-                    status="success",
-                )
-
-            # Rejeu
+            if not project_id:
+                raise RuntimeError("Projet introuvable.")
             loc_df = st.session_state.get("df")
             if loc_df is None:
                 st.error("❌ Données manquantes pour le rejeu de l'analyse.")
                 st.stop()
+            replay_analysis_id = st.session_state.get("current_analysis_id")
+            if not replay_analysis_id:
+                replay_analysis_id = analyses_service.archive_analysis_result(
+                    ctx,
+                    project_id,
+                    cast(pd.DataFrame, loc_df),
+                    result,
+                    research_question=st.session_state.get(
+                        "research_question", "Inconnue"
+                    ),
+                    dataset_name=st.session_state.get(
+                        "dataset_name", "Inconnu"
+                    ),
+                )
+                st.session_state["current_analysis_id"] = replay_analysis_id
+
             with st.spinner("Rejeu de l'analyse..."):
-                replayed_result = replay_analysis(
-                    project, cast(pd.DataFrame, loc_df)
+                replayed_result = analyses_service.replay_analysis(
+                    ctx,
+                    project_id,
+                    replay_analysis_id,
+                    cast(pd.DataFrame, loc_df),
                 )
 
             st.success("✅ Analyse rejouée avec succès !")
 
-            # ── MISE À JOUR INLINE DU COMPTEUR ─────────────────────────
-            history_file = Path("projects") / "history.jsonl"
-            if history_file.exists():
-                lines = history_file.read_text(encoding="utf-8").splitlines()
-                new_lines = []
-                updated = False
-                final_count = 0
-
-                for line in lines:
-                    if not line.strip():
-                        continue
-                    entry = json.loads(line)
-                    if entry.get("project_id") == project_id:
-                        entry["replay_count"] = entry.get("replay_count", 0) + 1
-                        entry["status"] = "replayed"
-                        updated = True
-                        final_count = entry["replay_count"]
-                    new_lines.append(json.dumps(entry, ensure_ascii=False))
-
-                if updated:
-                    history_file.write_text(
-                        "\n".join(new_lines) + "\n", encoding="utf-8"
-                    )
-                    st.success(
-                        f"✅ Rejeu réussi ! Compteur mis à jour : {final_count} rejeu(s)."
-                    )
-
-                    # Stockage en session pour synchronisation avec l'Étape 9
-                    st.session_state["just_updated_project_id"] = project_id
-                    st.session_state["just_updated_count"] = final_count
-
-                else:
-                    st.warning(
-                        f"⚠️ Le project_id {project_id} n'a pas été trouvé dans history.jsonl"
-                    )
-            else:
-                st.error(
-                    "❌ Le fichier history.jsonl n'existe pas dans le dossier projects/"
-                )
+            replay_state = analyses_service.get_analysis_replay_state(
+                ctx, project_id, replay_analysis_id
+            )
+            final_count = replay_state["replay_count"]
+            st.success(
+                f"✅ Rejeu réussi ! Compteur mis à jour : {final_count} rejeu(s)."
+            )
+            st.session_state["just_updated_project_id"] = replay_analysis_id
+            st.session_state["just_updated_count"] = final_count
 
             # Comparaison
             st.markdown("### Comparaison original vs rejeu")
@@ -1421,10 +1239,9 @@ elif st.session_state["current_page"] == "rapport":
         st.rerun()
 
     try:
-        from app.reproducibility.history import get_history, get_history_stats
-
-        stats = get_history_stats("projects")
-        entries = get_history("projects")
+        history = analyses_service.get_analysis_history(ctx)
+        stats = history["stats"]
+        entries = history["entries"]
 
         if stats["total_analyses"] > 0:
             col1, col2, col3 = st.columns(3)
@@ -1434,9 +1251,13 @@ elif st.session_state["current_page"] == "rapport":
             with col2:
                 st.metric("Méthodes différentes", len(stats["by_method"]))
             with col3:
-                # CORRECTION : calculer la somme des replay_count au lieu du count des entrées "replayed"
-                total_replays = sum(entry.get("replay_count", 0) for entry in entries)
-                st.metric("Rejeux effectués", total_replays)
+                st.metric(
+                    "Rejeux effectués",
+                    stats.get(
+                        "total_replays",
+                        sum(entry.get("replay_count", 0) for entry in entries),
+                    ),
+                )
 
             if stats["by_method"]:
                 st.markdown("**Répartition par méthode :**")
@@ -1447,59 +1268,45 @@ elif st.session_state["current_page"] == "rapport":
             st.markdown("**Analyses récentes :**")
 
             for entry in entries[:10]:
-                # Synchronisation avec le compteur mis à jour à l'Étape 8
                 display_count = entry.get("replay_count", 0)
-                if (
-                    st.session_state.get("just_updated_project_id")
-                    == entry["project_id"]
-                ):
-                    display_count = st.session_state.get(
-                        "just_updated_count", display_count
-                    )
-
+                entry_key = f"{entry['project_id']}_{entry['analysis_id']}"
                 with st.expander(
-                    f"{entry['project_id']} — {entry['method']} ({entry['status']})",
+                    f"{entry['analysis_id']} — {entry['method']} ({entry.get('status', 'success')})",
                     expanded=False,
                 ):
-                    st.markdown(f"**Question :** {entry['research_question']}")
-                    st.markdown(f"**Dataset :** {entry['dataset_name']}")
-                    st.markdown(f"**Hash :** `{entry.get('dataset_hash', 'N/A')}`")
-                    st.markdown(f"**Timestamp :** {entry['timestamp']}")
+                    st.markdown(
+                        f"**Question :** {entry.get('research_question') or ''}"
+                    )
+                    st.markdown(f"**Dataset :** {entry.get('dataset_name') or 'Inconnu'}")
+                    st.markdown(f"**Hash :** `{entry.get('dataset_hash') or 'N/A'}`")
+                    st.markdown(
+                        f"**Timestamp :** {entry.get('timestamp') or entry.get('created_at')}"
+                    )
                     st.markdown(f"**Rejeux :** {display_count}")
 
                     col_load, col_open = st.columns(2)
                     with col_load:
                         if st.button(
-                            "📂 Charger", key=f"load_{entry['project_id']}"
+                            "📂 Charger", key=f"load_{entry_key}"
                         ):
                             try:
-                                from app.reproducibility.project import load_project
-
-                                project = load_project(entry["project_file"])
-                                st.session_state["current_result"] = project
-                                st.session_state["research_question"] = (
-                                    project.research_question
-                                )
+                                _load_analysis_entry(ctx, entry)
                                 st.success(
-                                    f"Analyse {entry['project_id']} chargée. Rendez-vous sur la page Rapport pour voir le résultat."
+                                    f"Analyse {entry['analysis_id']} chargée. Rendez-vous sur la page Rapport pour voir le résultat."
                                 )
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Erreur lors du chargement : {e}")
                     with col_open:
                         if st.button(
-                            "📂 Charger et ouvrir", key=f"load_open_{entry['project_id']}"
+                            "📂 Charger et ouvrir", key=f"load_open_{entry_key}"
                         ):
                             try:
-                                from app.reproducibility.project import load_project
-
-                                project = load_project(entry["project_file"])
-                                st.session_state["current_result"] = project
-                                st.session_state["research_question"] = (
-                                    project.research_question
-                                )
+                                _load_analysis_entry(ctx, entry)
                                 st.session_state["navigate_to"] = "rapport"
-                                st.success(f"Analyse {entry['project_id']} chargée.")
+                                st.success(
+                                    f"Analyse {entry['analysis_id']} chargée."
+                                )
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Erreur lors du chargement : {e}")

@@ -12,7 +12,9 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
+import tempfile
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -34,6 +36,7 @@ from app.data.importers import (
     import_xlsx,
     import_xml,
 )
+from app.data.manager import DataManager
 from app.data.manipulation import (
     aggregate_by,
     drop_duplicates,
@@ -43,6 +46,7 @@ from app.data.manipulation import (
     transpose_dataset,
 )
 from app.data.missing import impute_simple, recode_missing
+from app.data.profiling import build_data_dictionary, profile_dataset
 from app.data.transform_log import TransformLog, TransformStep
 from app.data.transforms import (
     center,
@@ -59,6 +63,7 @@ DATASET_SCHEMA_VERSION = 1
 METADATA_FILE = "metadata.json"
 TRANSFORM_LOG_FILE = "transform_log.json"
 CURRENT_DATA_FILE = "data.csv"
+EDIT_STATE_FILE = "edit_state.json"
 _DATASET_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
 _SOURCE_IMPORTERS: dict[str, tuple[str, Callable[[str], Any]]] = {
@@ -229,6 +234,26 @@ def _write_transform_log(dataset_dir: SafeDir, log: TransformLog) -> None:
     _write_versioned_json(dataset_dir, TRANSFORM_LOG_FILE, payload)
 
 
+def _write_dataset_state(
+    dataset_dir: SafeDir,
+    metadata: dict[str, Any],
+    df: pd.DataFrame,
+    log: TransformLog,
+) -> dict[str, Any]:
+    csv_bytes = _dataframe_to_csv_bytes(df)
+    updated = {
+        **metadata,
+        "sha256": _sha256(csv_bytes),
+        "rows": len(df),
+        "columns": len(df.columns),
+        "updated_at": _now_iso(),
+    }
+    dataset_dir.write_atomic(CURRENT_DATA_FILE, csv_bytes)
+    _write_transform_log(dataset_dir, log)
+    _write_versioned_json(dataset_dir, METADATA_FILE, updated)
+    return updated
+
+
 def _dataframe_to_csv_bytes(df: pd.DataFrame) -> bytes:
     return df.to_csv(index=False).encode("utf-8")
 
@@ -265,6 +290,60 @@ def _cleanup_dataset(
             datasets_dir.remove_tree(dataset_id)
         except StorageError:
             pass
+
+
+def _snapshot_payload(df: pd.DataFrame, log: TransformLog) -> dict[str, Any]:
+    return {
+        "data_csv": df.to_csv(index=False),
+        "log": json.loads(log.to_json()),
+    }
+
+
+def _snapshot_from_payload(payload: Any) -> tuple[pd.DataFrame, TransformLog]:
+    if not isinstance(payload, dict):
+        raise StorageError("État d'édition invalide.")
+    data_csv = payload.get("data_csv")
+    log_payload = payload.get("log")
+    if not isinstance(data_csv, str) or not isinstance(log_payload, dict):
+        raise StorageError("État d'édition invalide.")
+    if data_csv:
+        df = pd.read_csv(io.StringIO(data_csv))
+    else:
+        df = pd.DataFrame()
+    try:
+        log = TransformLog.from_json(json.dumps(log_payload))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise StorageError("Journal de transformations invalide.") from exc
+    return df, log
+
+
+def _read_edit_state(
+    dataset_dir: SafeDir,
+) -> tuple[list[tuple[pd.DataFrame, TransformLog]], list[tuple[pd.DataFrame, TransformLog]]]:
+    if EDIT_STATE_FILE not in dataset_dir.listdir():
+        return [], []
+    data = read_versioned_json(dataset_dir, EDIT_STATE_FILE, DATASET_SCHEMA_VERSION)
+    undo_raw = data.get("undo", [])
+    redo_raw = data.get("redo", [])
+    if not isinstance(undo_raw, list) or not isinstance(redo_raw, list):
+        raise StorageError("État d'édition invalide.")
+    return (
+        [_snapshot_from_payload(item) for item in undo_raw],
+        [_snapshot_from_payload(item) for item in redo_raw],
+    )
+
+
+def _write_edit_state(
+    dataset_dir: SafeDir,
+    undo: list[tuple[pd.DataFrame, TransformLog]],
+    redo: list[tuple[pd.DataFrame, TransformLog]],
+) -> None:
+    payload = {
+        "schema_version": DATASET_SCHEMA_VERSION,
+        "undo": [_snapshot_payload(df, log) for df, log in undo],
+        "redo": [_snapshot_payload(df, log) for df, log in redo],
+    }
+    _write_versioned_json(dataset_dir, EDIT_STATE_FILE, payload)
 
 
 def import_dataset(
@@ -353,6 +432,40 @@ def import_dataset(
         raise
 
 
+def import_dataset_bytes(
+    ctx: RuntimeContext,
+    project_id: str,
+    filename: str,
+    data: bytes,
+) -> dict[str, Any]:
+    """Importe un fichier fourni en mémoire (upload UI) via ``import_dataset``."""
+    if not isinstance(filename, str):
+        raise InvalidMethodInputError("Nom de fichier invalide.")
+    safe_name = Path(filename).name
+    if not safe_name or safe_name in {".", ".."}:
+        raise InvalidMethodInputError("Nom de fichier invalide.")
+    extension = Path(safe_name).suffix.lower()
+    if extension not in _SOURCE_IMPORTERS:
+        raise InvalidMethodInputError(
+            f"Format de fichier non supporté : '{extension or '(aucune extension)'}'."
+        )
+    if not isinstance(data, (bytes, bytearray)):
+        raise InvalidMethodInputError("Contenu de fichier invalide.")
+
+    paths = StoragePaths(ctx)
+    with paths.open_user():
+        pass
+    temp_dir = tempfile.mkdtemp(prefix=".upload-", dir=str(paths.user_dir()))
+    try:
+        temp_path = Path(temp_dir) / safe_name
+        fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(bytes(data))
+        return import_dataset(ctx, project_id, temp_path, name=safe_name)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 def list_datasets(ctx: RuntimeContext, project_id: str) -> list[dict[str, Any]]:
     """Liste les jeux de données d'un projet."""
     paths = StoragePaths(ctx)
@@ -395,6 +508,80 @@ def load_dataset(
     with _open_dataset_dir(paths, project_id, dataset_id) as dataset_dir:
         _read_dataset_metadata(dataset_dir, dataset_id)
         return _read_current_dataframe(dataset_dir)
+
+
+def get_dataset_overview(
+    ctx: RuntimeContext,
+    project_id: str,
+    dataset_id: str,
+) -> dict[str, Any]:
+    """Retourne un aperçu prêt à afficher (dictionnaire, profil, statistiques)."""
+    metadata = get_dataset(ctx, project_id, dataset_id)
+    df = load_dataset(ctx, project_id, dataset_id)
+    paths = StoragePaths(ctx)
+    stored_source = str(metadata.get("stored_source", ""))
+    source_path = (
+        paths.project_dir(project_id) / "datasets" / dataset_id / stored_source
+    )
+    paths.verify_tree(project_id)
+    data_dictionary = build_data_dictionary(
+        df=df,
+        dataset_name=str(metadata.get("name", "dataset")),
+        source_path=str(source_path),
+    )
+    profile = profile_dataset(df)
+
+    variables_table: list[dict[str, Any]] = []
+    for var_name, var_info in data_dictionary.variables.items():
+        missing_count = int(df[var_name].isna().sum()) if var_name in df.columns else 0
+        variables_table.append(
+            {
+                "Nom": var_name,
+                "Type": var_info.dtype,
+                "Type sémantique": var_info.semantic_type or "N/A",
+                "Modalités": ", ".join(var_info.levels[:5])
+                if var_info.levels
+                else "N/A",
+                "Valeurs manquantes": missing_count,
+            }
+        )
+
+    numeric_vars = [
+        var_name
+        for var_name, var_info in data_dictionary.variables.items()
+        if var_info.dtype == "numeric" and var_name in df.columns
+    ]
+    numeric_describe = df[numeric_vars].describe() if numeric_vars else None
+
+    categorical_vars = [
+        var_name
+        for var_name, var_info in data_dictionary.variables.items()
+        if var_info.dtype == "categorical" and var_name in df.columns
+    ]
+    categorical_summaries: list[dict[str, Any]] = []
+    for var in categorical_vars[:5]:
+        categorical_summaries.append(
+            {
+                "var": var,
+                "n_unique": int(df[var].nunique()),
+                "top_values": df[var].value_counts().head(3).to_string(),
+            }
+        )
+
+    return {
+        "dataset_id": dataset_id,
+        "project_id": project_id,
+        "dataset_name": metadata.get("name", "dataset"),
+        "rows": len(df),
+        "columns": len(df.columns),
+        "file_hash": data_dictionary.file_hash,
+        "preview": df.head(10),
+        "dictionary": data_dictionary,
+        "profile": profile,
+        "variables_table": variables_table,
+        "numeric_describe": numeric_describe,
+        "categorical_summaries": categorical_summaries,
+    }
 
 
 def get_transform_log(
@@ -456,16 +643,123 @@ def apply_transform(
         if not isinstance(new_df, pd.DataFrame) or not isinstance(step, TransformStep):
             raise StorageError("Résultat de transformation invalide.")
 
-        csv_bytes = _dataframe_to_csv_bytes(new_df)
         log.add(step)
-        metadata = {
-            **metadata,
-            "sha256": _sha256(csv_bytes),
-            "rows": len(new_df),
-            "columns": len(new_df.columns),
-            "updated_at": _now_iso(),
-        }
-        dataset_dir.write_atomic(CURRENT_DATA_FILE, csv_bytes)
-        _write_transform_log(dataset_dir, log)
-        _write_versioned_json(dataset_dir, METADATA_FILE, metadata)
+        _write_dataset_state(dataset_dir, metadata, new_df, log)
         return new_df, step
+
+
+def apply_manual_edit(
+    ctx: RuntimeContext,
+    project_id: str,
+    dataset_id: str,
+    new_df: pd.DataFrame,
+) -> tuple[pd.DataFrame, TransformStep | None]:
+    """Applique une édition manuelle de l'UI et persiste données et journal."""
+    _validate_dataset_id(dataset_id)
+    if not isinstance(new_df, pd.DataFrame):
+        raise InvalidMethodInputError("'new_df' doit être un DataFrame pandas.")
+    paths = StoragePaths(ctx)
+    with _open_dataset_dir(paths, project_id, dataset_id) as dataset_dir:
+        metadata = _read_dataset_metadata(dataset_dir, dataset_id)
+        df = _read_current_dataframe(dataset_dir)
+        log = _read_transform_log(dataset_dir)
+        undo, redo = _read_edit_state(dataset_dir)
+        manager = DataManager(
+            df=df,
+            log=TransformLog.from_json(log.to_json()),
+            _undo_stack=undo,
+            _redo_stack=redo,
+        )
+        step = manager.apply_edit(
+            new_df,
+            operation="manual_edit",
+            params={"source": "ui_data_editor"},
+            columns_in=list(df.columns),
+            columns_out=list(new_df.columns),
+            code="# Édition manuelle via st.data_editor (UI)",
+        )
+        if step is None:
+            return df, None
+        _write_dataset_state(dataset_dir, metadata, manager.df, manager.log)
+        _write_edit_state(dataset_dir, manager._undo_stack, manager._redo_stack)
+        return manager.df, step
+
+
+def _restore_dataset_edit(
+    ctx: RuntimeContext,
+    project_id: str,
+    dataset_id: str,
+    *,
+    undo: bool,
+) -> pd.DataFrame | None:
+    _validate_dataset_id(dataset_id)
+    paths = StoragePaths(ctx)
+    with _open_dataset_dir(paths, project_id, dataset_id) as dataset_dir:
+        metadata = _read_dataset_metadata(dataset_dir, dataset_id)
+        df = _read_current_dataframe(dataset_dir)
+        log = _read_transform_log(dataset_dir)
+        undo_stack, redo_stack = _read_edit_state(dataset_dir)
+        manager = DataManager(
+            df=df,
+            log=TransformLog.from_json(log.to_json()),
+            _undo_stack=undo_stack,
+            _redo_stack=redo_stack,
+        )
+        changed = manager.undo() if undo else manager.redo()
+        if not changed:
+            return None
+        _write_dataset_state(dataset_dir, metadata, manager.df, manager.log)
+        _write_edit_state(dataset_dir, manager._undo_stack, manager._redo_stack)
+        return manager.df
+
+
+def undo_dataset_edit(
+    ctx: RuntimeContext,
+    project_id: str,
+    dataset_id: str,
+) -> pd.DataFrame | None:
+    """Annule la dernière édition manuelle persistée."""
+    return _restore_dataset_edit(ctx, project_id, dataset_id, undo=True)
+
+
+def redo_dataset_edit(
+    ctx: RuntimeContext,
+    project_id: str,
+    dataset_id: str,
+) -> pd.DataFrame | None:
+    """Rétablit la dernière édition manuelle annulée."""
+    return _restore_dataset_edit(ctx, project_id, dataset_id, undo=False)
+
+
+def get_dataset_edit_view(
+    ctx: RuntimeContext,
+    project_id: str,
+    dataset_id: str,
+) -> dict[str, Any]:
+    """Retourne l'état d'édition prêt à afficher par l'UI."""
+    _validate_dataset_id(dataset_id)
+    paths = StoragePaths(ctx)
+    with _open_dataset_dir(paths, project_id, dataset_id) as dataset_dir:
+        _read_dataset_metadata(dataset_dir, dataset_id)
+        df = _read_current_dataframe(dataset_dir)
+        log = _read_transform_log(dataset_dir)
+        undo, redo = _read_edit_state(dataset_dir)
+    rows = [
+        {
+            "step": step.step_id,
+            "operation": step.operation,
+            "lignes_avant": step.n_rows_before,
+            "lignes_après": step.n_rows_after,
+            "colonnes_entree": ", ".join(step.columns_in[:5]),
+            "colonnes_sortie": ", ".join(step.columns_out[:5]),
+        }
+        for step in log.steps
+    ]
+    return {
+        "df": df,
+        "can_undo": bool(undo),
+        "can_redo": bool(redo),
+        "has_steps": bool(log.steps),
+        "log_rows": rows,
+        "script": log.to_python_script(),
+    }

@@ -9,30 +9,42 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import os
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
 
 import pandas as pd
 
+from app.agent.llm_provider import DeepSeekProvider, GeminiProvider, GroqProvider
+from app.agent.orchestrator import execute_confirmed_action, propose_correction
 from app.core.context import RuntimeContext
 from app.core.io import read_versioned_json
 from app.core.storage import SafeDir, StoragePaths
 from app.errors import InvalidMethodInputError, StorageError
+from app.planner.planner import (
+    build_analysis_plan,
+    needs_clarification,
+    normalize_method_id,
+)
 from app.reproducibility.project import (
     AnalysisProject,
     build_project_from_analysis,
     save_analysis,
 )
+from app.reproducibility.project import (
+    replay_analysis as replay_analysis_v1,
+)
 from app.results.archive import result_from_archive
 from app.results.models import AnalysisResult
-from app.services.projects import open_project
-from app.statistics.registry import get_method
+from app.services.projects import list_projects, open_project
+from app.statistics.registry import get_method, list_methods
 
 RUNSPEC_SCHEMA_VERSION = 1
+REPLAY_SCHEMA_VERSION = 1
 _ANALYSIS_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
@@ -198,6 +210,7 @@ def _build_archive_project(
     dataset_hash: str,
     df: pd.DataFrame,
     analysis_id: str,
+    dataset_name: str | None = None,
 ) -> AnalysisProject:
     """Construit un AnalysisProject V1 robuste, sans modifier son format."""
     outcome, predictors = _infer_plan_fields(result.variables)
@@ -214,7 +227,7 @@ def _build_archive_project(
     project = build_project_from_analysis(
         result=result,
         research_question=research_question,
-        dataset_name=result.dataset_id or "in_memory",
+        dataset_name=dataset_name or result.dataset_id or "in_memory",
         dataset_hash=dataset_hash,
         dataset_rows=len(df),
         dataset_columns=len(df.columns),
@@ -227,14 +240,81 @@ def _build_archive_project(
     return AnalysisProject.from_dict(sanitized)
 
 
-def run_analysis(
+def _write_archive(
+    ctx: RuntimeContext,
+    project_id: str,
+    df: pd.DataFrame,
+    result: AnalysisResult,
+    *,
+    research_question: str,
+    dataset_name: str | None,
+    runspec: RunSpec | None,
+) -> str:
+    """Écrit l'archive V1 (et le RunSpec éventuel) via le stockage confiné."""
+    analysis_id = uuid.uuid4().hex
+    dataset_hash = runspec.dataset_hash if runspec is not None else _dataset_hash(df)
+    paths = StoragePaths(ctx)
+    analyses_dir = _project_analyses_dir(paths, project_id, create=True)
+    if analyses_dir is None:
+        raise StorageError("Impossible d'ouvrir le dossier des analyses.")
+
+    analysis_json_name = f"{analysis_id}.json"
+    runspec_json_name = f"{analysis_id}.run.json"
+    saved = False
+    with analyses_dir:
+        try:
+            project = _build_archive_project(
+                result=result,
+                research_question=research_question,
+                dataset_hash=dataset_hash,
+                df=df,
+                analysis_id=analysis_id,
+                dataset_name=dataset_name,
+            )
+            # Limite documentée §7.1 : save_analysis reçoit un Path.
+            paths.verify_tree(project_id)
+            analyses_path = paths.project_dir(project_id) / "analyses"
+            save_analysis(project, output_dir=str(analyses_path))
+            saved = True
+
+            # Repasse par SafeDir pour les permissions 0600 et vérifier
+            # que le contenu produit par save_analysis (format V1) est intact.
+            with analyses_dir.open_read(analysis_json_name) as handle:
+                v1_payload = handle.read()
+            analyses_dir.write_atomic(analysis_json_name, v1_payload, 0o600)
+            if runspec is not None:
+                analyses_dir.write_atomic(
+                    runspec_json_name,
+                    json.dumps(
+                        runspec.to_dict(), ensure_ascii=False, indent=2
+                    ).encode("utf-8"),
+                    0o600,
+                )
+        except BaseException:
+            if saved:
+                try:
+                    analyses_dir.remove_file(analysis_json_name)
+                except StorageError:
+                    pass
+            if runspec is not None:
+                try:
+                    analyses_dir.remove_file(runspec_json_name)
+                except StorageError:
+                    pass
+            raise
+    return analysis_id
+
+
+def _execute_and_archive(
     ctx: RuntimeContext,
     project_id: str,
     df: pd.DataFrame,
     method_id: str,
     params: dict[str, Any],
+    *,
+    research_question: str | None = None,
+    dataset_name: str | None = None,
 ) -> tuple[str, AnalysisResult]:
-    """Exécute une méthode via le registre, archive le résultat et son RunSpec."""
     if not isinstance(df, pd.DataFrame):
         raise InvalidMethodInputError("'df' doit être un DataFrame pandas.")
     project_metadata = open_project(ctx, project_id)
@@ -249,7 +329,6 @@ def run_analysis(
             f"La méthode '{method_id}' n'a pas produit un AnalysisResult."
         )
 
-    analysis_id = uuid.uuid4().hex
     runspec = RunSpec(
         method_id=method_id,
         params=normalized_params,
@@ -257,55 +336,57 @@ def run_analysis(
         transform_log_json=None,
         schema_version=RUNSPEC_SCHEMA_VERSION,
     )
-
-    paths = StoragePaths(ctx)
-    analyses_dir = _project_analyses_dir(paths, project_id, create=True)
-    if analyses_dir is None:
-        raise StorageError("Impossible d'ouvrir le dossier des analyses.")
-
-    analysis_json_name = f"{analysis_id}.json"
-    runspec_json_name = f"{analysis_id}.run.json"
-    saved = False
-    with analyses_dir:
-        try:
-            project = _build_archive_project(
-                result=result,
-                research_question=str(project_metadata.get("name", "")),
-                dataset_hash=runspec.dataset_hash,
-                df=df,
-                analysis_id=analysis_id,
-            )
-            # Limite documentée §7.1 : save_analysis reçoit un Path.
-            paths.verify_tree(project_id)
-            analyses_path = paths.project_dir(project_id) / "analyses"
-            save_analysis(project, output_dir=str(analyses_path))
-            saved = True
-
-            # Repasse par SafeDir pour les permissions 0600 et vérifier
-            # que le contenu produit par save_analysis (format V1) est intact.
-            with analyses_dir.open_read(analysis_json_name) as handle:
-                v1_payload = handle.read()
-            analyses_dir.write_atomic(analysis_json_name, v1_payload, 0o600)
-            analyses_dir.write_atomic(
-                runspec_json_name,
-                json.dumps(runspec.to_dict(), ensure_ascii=False, indent=2).encode(
-                    "utf-8"
-                ),
-                0o600,
-            )
-        except BaseException:
-            if saved:
-                try:
-                    analyses_dir.remove_file(analysis_json_name)
-                except StorageError:
-                    pass
-            try:
-                analyses_dir.remove_file(runspec_json_name)
-            except StorageError:
-                pass
-            raise
-
+    analysis_id = _write_archive(
+        ctx,
+        project_id,
+        df,
+        result,
+        research_question=(
+            research_question
+            if research_question is not None
+            else str(project_metadata.get("name", ""))
+        ),
+        dataset_name=dataset_name,
+        runspec=runspec,
+    )
     return analysis_id, result
+
+
+def run_analysis(
+    ctx: RuntimeContext,
+    project_id: str,
+    df: pd.DataFrame,
+    method_id: str,
+    params: dict[str, Any],
+) -> tuple[str, AnalysisResult]:
+    """Exécute une méthode via le registre, archive le résultat et son RunSpec."""
+    return _execute_and_archive(ctx, project_id, df, method_id, params)
+
+
+def archive_analysis_result(
+    ctx: RuntimeContext,
+    project_id: str,
+    df: pd.DataFrame,
+    result: AnalysisResult,
+    research_question: str = "",
+    dataset_name: str | None = None,
+) -> str:
+    """Archive un ``AnalysisResult`` déjà calculé (ex. résultat corrigé UI)."""
+    if not isinstance(df, pd.DataFrame):
+        raise InvalidMethodInputError("'df' doit être un DataFrame pandas.")
+    if not isinstance(result, AnalysisResult):
+        raise InvalidMethodInputError(
+            "Le résultat à archiver doit être un AnalysisResult."
+        )
+    return _write_archive(
+        ctx,
+        project_id,
+        df,
+        result,
+        research_question=research_question,
+        dataset_name=dataset_name,
+        runspec=None,
+    )
 
 
 def _read_json_file(directory: SafeDir, name: str) -> dict[str, Any]:
@@ -380,7 +461,9 @@ def list_analyses(
         names = analyses_dir.listdir()
         names_set = set(names)
         for name in names:
-            if not name.endswith(".json") or name.endswith(".run.json"):
+            if not name.endswith(".json") or name.endswith(
+                (".run.json", ".replay.json")
+            ):
                 continue
             analysis_id = name[:-5]
             if not _ANALYSIS_ID_RE.fullmatch(analysis_id):
@@ -397,15 +480,39 @@ def list_analyses(
                     runspec = RunSpec.from_dict(runspec_data)
                 except (KeyError, TypeError, ValueError) as exc:
                     raise StorageError("RunSpec d'analyse invalide.") from exc
+            replay_name = f"{analysis_id}.replay.json"
+            replay_count = 0
+            status = "success"
+            last_replayed_at: str | None = None
+            if replay_name in names_set:
+                replay_data = read_versioned_json(
+                    analyses_dir, replay_name, REPLAY_SCHEMA_VERSION
+                )
+                raw_count = replay_data.get("replay_count", 0)
+                if isinstance(raw_count, bool) or not isinstance(raw_count, int):
+                    raise StorageError("État de rejeu d'analyse invalide.")
+                replay_count = raw_count
+                status = str(replay_data.get("status", "replayed"))
+                last_replayed_at = (
+                    str(replay_data["last_replayed_at"])
+                    if replay_data.get("last_replayed_at") is not None
+                    else None
+                )
             analyses.append(
                 {
                     "analysis_id": analysis_id,
                     "method": data.get("method") or data.get("proposed_method"),
                     "method_id": runspec.method_id if runspec else None,
                     "created_at": data.get("created_at"),
+                    "timestamp": data.get("created_at"),
                     "dataset_name": data.get("dataset_name"),
+                    "dataset_hash": data.get("dataset_hash"),
+                    "research_question": data.get("research_question"),
                     "sample_size": data.get("sample_size"),
                     "has_run_spec": runspec is not None,
+                    "replay_count": replay_count,
+                    "status": status,
+                    "last_replayed_at": last_replayed_at,
                 }
             )
     analyses.sort(key=lambda item: (str(item.get("created_at") or ""), item["analysis_id"]))
@@ -516,3 +623,306 @@ def compare_analyses(
     if not isinstance(comparison, dict):
         raise StorageError("Résultat de comparaison invalide.")
     return comparison
+
+
+def _build_llm_provider(provider_name: str, api_key: str | None = None) -> Any:
+    name = (provider_name or "").strip().lower()
+    if name == "gemini":
+        key = (
+            api_key
+            or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
+        )
+        if not key:
+            raise InvalidMethodInputError(
+                "Clé API Gemini non configurée. Définissez la variable "
+                "GEMINI_API_KEY (ou GOOGLE_API_KEY)."
+            )
+        return GeminiProvider(api_key=key)
+    if name == "deepseek":
+        key = api_key or os.environ.get("DEEPSEEK_API_KEY")
+        if not key:
+            raise InvalidMethodInputError(
+                "Clé API DeepSeek non configurée. Définissez la variable "
+                "DEEPSEEK_API_KEY."
+            )
+        return DeepSeekProvider(api_key=key)
+    key = api_key or os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise InvalidMethodInputError(
+            "Clé API Groq non configurée. Définissez la variable GROQ_API_KEY."
+        )
+    return GroqProvider(api_key=key)
+
+
+def generate_analysis_plan(
+    ctx: RuntimeContext,
+    question: str,
+    data_dictionary: Any,
+    provider_name: str = "Groq",
+    api_key: str | None = None,
+) -> Any:
+    """Génère un plan d'analyse via le planner et le fournisseur LLM choisi."""
+    if not isinstance(question, str) or not question.strip():
+        raise InvalidMethodInputError("Veuillez d'abord poser une question.")
+    llm = _build_llm_provider(provider_name, api_key)
+    return build_analysis_plan(
+        question=question,
+        data_dictionary=data_dictionary,
+        llm=llm,
+    )
+
+
+def plan_needs_clarification(ctx: RuntimeContext, plan: Any) -> bool:
+    """Indique si le plan nécessite une clarification utilisateur."""
+    return needs_clarification(plan)
+
+
+def list_methods_summary(ctx: RuntimeContext) -> list[dict[str, str]]:
+    """Retourne le catalogue compact des méthodes pour l'UI."""
+    return [
+        {
+            "method_id": spec.method_id,
+            "label_fr": spec.label_fr,
+            "family": spec.family,
+        }
+        for spec in list_methods()
+    ]
+
+
+def execute_analysis(
+    ctx: RuntimeContext,
+    project_id: str,
+    df: pd.DataFrame,
+    plan: Any,
+    *,
+    research_question: str | None = None,
+    dataset_name: str | None = None,
+) -> tuple[str, AnalysisResult]:
+    """Exécute le plan via le service d'analyses (registre central)."""
+    method_id = normalize_method_id(str(getattr(plan, "proposed_method", "") or ""))
+    if not method_id:
+        raise InvalidMethodInputError("Méthode proposée absente du plan.")
+    outcome = str(getattr(plan, "outcome_variable", "") or "")
+    predictors = list(getattr(plan, "predictor_variables", []) or [])
+
+    if method_id == "chi_square":
+        if not outcome or not predictors:
+            raise InvalidMethodInputError(
+                "Le test du chi-carré nécessite deux variables."
+            )
+        params: dict[str, Any] = {"var1": outcome, "var2": predictors[0]}
+    elif method_id in ("t_test", "anova"):
+        if not outcome or not predictors:
+            raise InvalidMethodInputError(
+                f"La méthode '{method_id}' nécessite une variable cible et un groupe."
+            )
+        params = {"outcome": outcome, "group": predictors[0]}
+    else:
+        if not outcome:
+            raise InvalidMethodInputError(
+                f"La méthode '{method_id}' nécessite une variable cible."
+            )
+        params = {"outcome": outcome, "predictors": predictors}
+        reference_category = getattr(plan, "reference_category", None)
+        if reference_category:
+            params["reference_category"] = reference_category
+
+    return _execute_and_archive(
+        ctx,
+        project_id,
+        df,
+        method_id,
+        params,
+        research_question=research_question,
+        dataset_name=dataset_name,
+    )
+
+
+def propose_analysis_correction(
+    ctx: RuntimeContext,
+    diagnostics: list[Any],
+    plan: Any,
+) -> dict[str, Any] | None:
+    """Propose une correction après diagnostic (confirmation humaine requise)."""
+    return propose_correction(diagnostics=diagnostics, plan=plan)
+
+
+def apply_analysis_correction(
+    ctx: RuntimeContext,
+    df: pd.DataFrame,
+    data_dictionary: Any,
+    action: dict[str, Any],
+    confirmed: bool = False,
+) -> AnalysisResult:
+    """Applique une correction confirmée via l'orchestrateur."""
+    return execute_confirmed_action(
+        action=action,
+        df=df,
+        data_dictionary=data_dictionary,
+        confirmed=confirmed,
+    )
+
+
+def load_analysis_result(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+) -> AnalysisResult:
+    """Charge une analyse archivée sous forme d'``AnalysisResult``."""
+    return result_from_archive(load_result(ctx, project_id, analysis_id))
+
+
+def list_all_analyses(ctx: RuntimeContext) -> list[dict[str, Any]]:
+    """Liste toutes les analyses archivées de tous les projets de l'utilisateur."""
+    entries: list[dict[str, Any]] = []
+    for project in list_projects(ctx):
+        project_id = str(project["project_id"])
+        for analysis in list_analyses(ctx, project_id):
+            entries.append(
+                {
+                    **analysis,
+                    "project_id": project_id,
+                    "project_name": project.get("name", ""),
+                }
+            )
+    entries.sort(
+        key=lambda item: (str(item.get("created_at") or ""), item["analysis_id"]),
+        reverse=True,
+    )
+    return entries
+
+
+def get_analysis_history(ctx: RuntimeContext) -> dict[str, Any]:
+    """Retourne l'historique des analyses et ses statistiques d'affichage."""
+    entries = list_all_analyses(ctx)
+    by_method: dict[str, int] = {}
+    for entry in entries:
+        method = str(entry.get("method") or "unknown")
+        by_method[method] = by_method.get(method, 0) + 1
+    total_replays = sum(int(entry.get("replay_count", 0)) for entry in entries)
+    return {
+        "entries": entries,
+        "stats": {
+            "total_analyses": len(entries),
+            "by_method": by_method,
+            "total_replays": total_replays,
+        },
+    }
+
+
+def get_analysis_replay_state(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+) -> dict[str, Any]:
+    """Retourne l'état de rejeu persisté d'une analyse archivée."""
+    _validate_analysis_id(analysis_id)
+    paths = StoragePaths(ctx)
+    analyses_dir = _project_analyses_dir(paths, project_id, create=False)
+    if analyses_dir is None:
+        raise StorageError("Analyse introuvable.")
+    with analyses_dir:
+        names = analyses_dir.listdir()
+        if f"{analysis_id}.json" not in names:
+            raise StorageError("Analyse introuvable.")
+        replay_name = f"{analysis_id}.replay.json"
+        if replay_name not in names:
+            return {
+                "replay_count": 0,
+                "status": "success",
+                "last_replayed_at": None,
+            }
+        data = read_versioned_json(
+            analyses_dir, replay_name, REPLAY_SCHEMA_VERSION
+        )
+    raw_count = data.get("replay_count", 0)
+    if isinstance(raw_count, bool) or not isinstance(raw_count, int):
+        raise StorageError("État de rejeu d'analyse invalide.")
+    return {
+        "replay_count": raw_count,
+        "status": str(data.get("status", "replayed")),
+        "last_replayed_at": (
+            str(data["last_replayed_at"])
+            if data.get("last_replayed_at") is not None
+            else None
+        ),
+    }
+
+
+def _record_replay(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+    previous: dict[str, Any],
+) -> dict[str, Any]:
+    paths = StoragePaths(ctx)
+    analyses_dir = _project_analyses_dir(paths, project_id, create=False)
+    if analyses_dir is None:
+        raise StorageError("Analyse introuvable.")
+    new_state = {
+        "replay_count": int(previous.get("replay_count", 0)) + 1,
+        "status": "replayed",
+        "last_replayed_at": datetime.now(UTC).isoformat(),
+    }
+    payload = {
+        "schema_version": REPLAY_SCHEMA_VERSION,
+        **new_state,
+    }
+    with analyses_dir:
+        analyses_dir.write_atomic(
+            f"{analysis_id}.replay.json",
+            json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+            0o600,
+        )
+    return new_state
+
+
+def replay_analysis(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+    df: pd.DataFrame,
+) -> AnalysisResult:
+    """Rejoue une analyse archivée via son RunSpec ou son archive V1.
+
+    Le compteur de rejeu persistant de l'analyse est incrémenté en cas de succès.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise InvalidMethodInputError("'df' doit être un DataFrame pandas.")
+    previous_state = get_analysis_replay_state(ctx, project_id, analysis_id)
+    runspec = load_run_spec(ctx, project_id, analysis_id)
+    if runspec is not None:
+        func, normalized_params, has_df = _validate_method_params(
+            runspec.method_id, runspec.params
+        )
+        call_kwargs: dict[str, Any] = dict(normalized_params)
+        if has_df:
+            call_kwargs["df"] = df
+        result = func(**call_kwargs)
+        if not isinstance(result, AnalysisResult):
+            raise StorageError("Le rejeu n'a pas produit un AnalysisResult.")
+    else:
+        archived = load_result(ctx, project_id, analysis_id)
+        try:
+            project = AnalysisProject.from_dict(archived)
+        except (KeyError, TypeError) as exc:
+            raise StorageError(
+                "Archive d'analyse incompatible avec le rejeu."
+            ) from exc
+        result = replay_analysis_v1(project, df)
+    _record_replay(ctx, project_id, analysis_id, previous_state)
+    return result
+
+
+def export_analysis_json(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+) -> str:
+    """Retourne le JSON archivé (format V1) d'une analyse pour téléchargement."""
+    return json.dumps(
+        load_result(ctx, project_id, analysis_id),
+        ensure_ascii=False,
+        indent=2,
+    )
