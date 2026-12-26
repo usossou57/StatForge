@@ -110,7 +110,6 @@ def sanitize_dictionary(dd: DataDictionary, level: PrivacyLevel) -> dict[str, An
         variables[name] = item
 
     return {
-        "dataset_name": dd.dataset_name,
         "n_rows": dd.n_rows,
         "n_columns": dd.n_columns,
         "variables": variables,

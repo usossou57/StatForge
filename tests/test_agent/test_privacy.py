@@ -50,7 +50,9 @@ def _dd() -> DataDictionary:
 
 def test_sanitize_dictionary_metadata_only_whitelist() -> None:
     out = sanitize_dictionary(_dd(), PrivacyLevel.METADATA_ONLY)
-    assert out["dataset_name"] == "dataset_secret_name"
+    assert "dataset_name" not in out
+    assert "source_path" not in out
+    assert "file_hash" not in out
     assert out["n_rows"] == 100
     assert out["n_columns"] == 3
     assert out["variables"]["age"] == {
