@@ -8,13 +8,10 @@ from __future__ import annotations
 import json
 
 import pandas as pd
-import pytest
 
 from app.agent.llm_provider import LLMProvider, LLMResponse
-from app.agent.orchestrator import propose_correction
 from app.data.models import DataDictionary, Variable
 from app.planner.planner import build_analysis_plan
-from app.results.models import AnalysisResult
 
 
 class RecordingProvider(LLMProvider):
@@ -76,14 +73,14 @@ def _all_sent_text(provider: RecordingProvider) -> str:
     return "\n".join(blobs)
 
 
-@pytest.mark.xfail(reason="C-02/T32.5: passerelle confidentialité IA non implémentée; levels/labels/source_path peuvent être envoyés au LLM")
 def test_planner_does_not_send_witness_metadata_values() -> None:
+    """T32.5: la passerelle confidentialité filtre les métadonnées sensibles."""
     provider = RecordingProvider()
     dd = _dd_with_witnesses()
     plan = build_analysis_plan("Quel est l'effet de age sur income ?", dd, provider)
     assert plan.proposed_method == "linear_regression"
     sent = _all_sent_text(provider)
-    # Witness values that should NOT leave the instance (C-02)
+    # Witness values that should NOT leave the instance (C-02/T32.5)
     assert "WITNESS_LEVEL_A" not in sent
     assert "WITNESS_LABEL_ALPHA" not in sent
     assert "WITNESS_PATH.csv" not in sent

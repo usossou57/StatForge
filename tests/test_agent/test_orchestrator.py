@@ -202,7 +202,9 @@ def test_orchestrator_custom_system_prompt(mock_llm_provider: MagicMock) -> None
 
 
 def test_orchestrator_serialize_analysis_result(mock_llm_provider: MagicMock) -> None:
-    """Teste la sérialisation d'un AnalysisResult."""
+    """Teste la sérialisation filtrée d'un AnalysisResult (T32.5)."""
+    from app.agent.privacy import PrivacyLevel
+
     orchestrator = Orchestrator(llm_provider=mock_llm_provider)
 
     from app.results.models import AnalysisResult
@@ -226,10 +228,22 @@ def test_orchestrator_serialize_analysis_result(mock_llm_provider: MagicMock) ->
         software_versions={},
     )
 
+    # Défaut METADATA_ONLY : pas d'estimations brutes envoyées.
     serialized = orchestrator._serialize_result(result)
     assert "linear_regression" in serialized
-    assert "0.5" in serialized  # estimate
-    assert "0.001" in serialized  # p-value
+    assert "0.5" not in serialized
+    assert "0.001" not in serialized
+    assert "# test" not in serialized
+
+    # Niveau résultats autorisés : les estimations globales sont transmises.
+    orchestrator_results = Orchestrator(
+        llm_provider=mock_llm_provider,
+        privacy_level=PrivacyLevel.METADATA_AND_RESULTS,
+    )
+    serialized_results = orchestrator_results._serialize_result(result)
+    assert "0.5" in serialized_results
+    assert "0.001" in serialized_results
+    assert "# test" not in serialized_results
 
 
 # ──────────────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from app.agent.llm_provider import LLMProvider
+from app.agent.privacy import PrivacyLevel, sanitize_tool_result
 from app.agent.tools import TOOL_SCHEMAS, execute_tool
 from app.results.models import AnalysisResult
 
@@ -55,6 +56,7 @@ class Orchestrator:
         llm_provider: LLMProvider,
         system_prompt: str | None = None,
         max_tool_calls_per_turn: int = 10,
+        privacy_level: PrivacyLevel = PrivacyLevel.METADATA_ONLY,
     ) -> None:
         """Initialise l'orchestrateur.
 
@@ -67,6 +69,7 @@ class Orchestrator:
         self.llm_provider = llm_provider
         self.system_prompt = system_prompt or self._default_system_prompt()
         self.max_tool_calls_per_turn = max_tool_calls_per_turn
+        self.privacy_level = privacy_level
         self.conversation_history: list[ConversationMessage] = []
 
     def _default_system_prompt(self) -> str:
@@ -159,8 +162,8 @@ Tu dois répondre en français, de manière concise et précise."""
                         analysis_results.append(result)
                         current_result = result
 
-                    # Sérialise le résultat pour le LLM
-                    result_str = self._serialize_result(result)
+                    # Sérialise le résultat pour le LLM (filtré par confidentialité)
+                    result_str = self._serialize_result(result, tool_call["name"])
 
                     # Ajoute le message tool
                     self.conversation_history.append(
@@ -173,11 +176,17 @@ Tu dois répondre en français, de manière concise et précise."""
                     )
 
                 except Exception as e:
-                    # En cas d'erreur, on informe le LLM
+                    # En cas d'erreur, on informe le LLM (type/code uniquement)
+                    error_payload = {
+                        "status": "error",
+                        "tool": tool_call.get("name", ""),
+                        "error_type": type(e).__name__,
+                        "error_code": getattr(e, "code", type(e).__name__),
+                    }
                     self.conversation_history.append(
                         ConversationMessage(
                             role="tool",
-                            content=f"Erreur lors de l'exécution de {tool_call['name']}: {e!s}",
+                            content=json.dumps(error_payload, ensure_ascii=False),
                             tool_call_id=tool_call["id"],
                             name=tool_call["name"],
                         )
@@ -245,44 +254,60 @@ Tu dois répondre en français, de manière concise et précise."""
 
         return messages
 
-    def _serialize_result(self, result: Any) -> str:
+    def _serialize_result(self, result: Any, tool_name: str = "") -> str:
         """Sérialise un résultat d'outil en chaîne pour le LLM."""
         if isinstance(result, AnalysisResult):
-            # Retourne un résumé structuré
-            return json.dumps(
-                {
-                    "method": result.method,
-                    "sample_size": result.sample_size,
-                    "estimates": result.estimates,
-                    "p_values": result.p_values,
-                    "model_metrics": result.model_metrics,
-                    "n_diagnostics": len(result.diagnostics),
-                    "warnings": result.warnings,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-
-        if isinstance(result, list):
-            # Liste de diagnostics
-            return json.dumps(
-                [
+            payload = {
+                "method": result.method,
+                "sample_size": result.sample_size,
+                "variables": result.variables,
+                "estimates": result.estimates,
+                "standard_errors": result.standard_errors,
+                "confidence_intervals": result.confidence_intervals,
+                "p_values": result.p_values,
+                "model_metrics": result.model_metrics,
+                "diagnostics": [
                     {
                         "code": d.code,
                         "severity": d.severity.value,
                         "message": d.message,
+                        "details": d.details,
                     }
-                    for d in result
+                    for d in result.diagnostics
                 ],
-                indent=2,
-                ensure_ascii=False,
+                "warnings": result.warnings,
+                "assumptions_checked": result.assumptions_checked,
+            }
+            sanitized = sanitize_tool_result(
+                tool_name or result.method,
+                payload,
+                self.privacy_level,
             )
+            return json.dumps(sanitized, indent=2, ensure_ascii=False)
+
+        if isinstance(result, list):
+            items: list[Any] = []
+            for item in result:
+                if hasattr(item, "code") and hasattr(item, "severity"):
+                    items.append(
+                        {
+                            "code": getattr(item, "code", ""),
+                            "severity": getattr(getattr(item, "severity", ""), "value", ""),
+                            "message": getattr(item, "message", ""),
+                            "details": getattr(item, "details", {}),
+                        }
+                    )
+                else:
+                    items.append(item)
+            sanitized = sanitize_tool_result(tool_name or "unknown_tool", items, self.privacy_level)
+            return json.dumps(sanitized, indent=2, ensure_ascii=False)
 
         if isinstance(result, str):
-            return result
+            sanitized = sanitize_tool_result(tool_name or "unknown_tool", result, self.privacy_level)
+            return json.dumps(sanitized, indent=2, ensure_ascii=False)
 
-        # Fallback
-        return str(result)
+        sanitized = sanitize_tool_result(tool_name or "unknown_tool", result, self.privacy_level)
+        return json.dumps(sanitized, indent=2, ensure_ascii=False)
 
     def reset_conversation(self) -> None:
         """Réinitialise l'historique de conversation."""
@@ -479,9 +504,6 @@ def execute_confirmed_action(
     action_name = action.get("action")
     if not action_name:
         raise ValueError("L'action ne contient pas de clé 'action'.")
-
-    # Extraction des paramètres du plan original si disponibles
-    original_method = action.get("original_method")
 
     # Exécution selon le type d'action
     if action_name == "run_firth_logistic":

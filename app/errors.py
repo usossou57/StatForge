@@ -70,3 +70,13 @@ class InvalidMethodInputError(StatisticalIDEError):
         message: str = "Les données fournies ne sont pas valides pour cette méthode.",
     ) -> None:
         super().__init__(message)
+
+
+class ConsentRequiredError(StatisticalIDEError):
+    """Levée lorsqu'un envoi à une IA distante requiert un consentement explicite."""
+
+    def __init__(
+        self,
+        message: str = "Consentement explicite requis avant envoi à une IA distante.",
+    ) -> None:
+        super().__init__(message)

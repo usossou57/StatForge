@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from app.agent.catalog import get_method_catalog
 from app.agent.llm_provider import LLMProvider, _extract_json
+from app.agent.privacy import PrivacyLevel, sanitize_dictionary
 from app.data.models import DataDictionary
 from app.errors import InvalidMethodInputError
 from app.planner.models import AnalysisPlan
@@ -33,14 +34,35 @@ RÈGLES STRICTES :
 """
 
 
-def _variables_summary(data_dictionary: DataDictionary) -> str:
+def _variables_summary(
+    data_dictionary: DataDictionary,
+    privacy_level: PrivacyLevel = PrivacyLevel.METADATA_ONLY,
+) -> str:
+    sanitized = sanitize_dictionary(data_dictionary, privacy_level)
     lines = []
-    for var_name, var in data_dictionary.variables.items():
+    for var_name, var in sanitized.get("variables", {}).items():
         role_hint = ""
-        if var.semantic_type:
-            role_hint = f" ({var.semantic_type}"
-            if var.levels:
-                role_hint += f", modalités: {var.levels[:5]}"
+        semantic_type = var.get("semantic_type")
+        levels = var.get("levels")
+        if semantic_type:
+            role_hint = f" ({semantic_type}"
+            if levels:
+                role_hint += f", modalités: {levels[:5]}"
+            role_hint += ")"
+        lines.append(f"- {var_name}{role_hint}")
+    return "\n".join(lines)
+
+
+def _variables_summary_from_payload(sanitized: dict[str, Any]) -> str:
+    lines = []
+    for var_name, var in sanitized.get("variables", {}).items():
+        role_hint = ""
+        semantic_type = var.get("semantic_type")
+        levels = var.get("levels")
+        if semantic_type:
+            role_hint = f" ({semantic_type}"
+            if levels:
+                role_hint += f", modalités: {levels[:5]}"
             role_hint += ")"
         lines.append(f"- {var_name}{role_hint}")
     return "\n".join(lines)
@@ -207,6 +229,7 @@ def _choose_method_or_plan(
     data_dictionary: DataDictionary,
     llm: LLMProvider,
     catalog: list[dict[str, Any]],
+    privacy_level: PrivacyLevel = PrivacyLevel.METADATA_ONLY,
 ) -> tuple[str | None, AnalysisPlan | None, str, str]:
     """Étape 1: choisir method_id dans le catalogue compact.
 
@@ -214,11 +237,12 @@ def _choose_method_or_plan(
     Compatibilité: si le LLM retourne directement un AnalysisPlan complet,
     on l'accepte.
     """
-    allowed_vars = list(data_dictionary.variables.keys())
+    sanitized = sanitize_dictionary(data_dictionary, privacy_level)
+    allowed_vars = list(sanitized.get("variables", {}).keys())
     context = f"""Question de recherche : {question}
 
-Dictionnaire de données (dataset '{data_dictionary.dataset_name}', {data_dictionary.n_rows} lignes, {data_dictionary.n_columns} colonnes) :
-{_variables_summary(data_dictionary)}
+Dictionnaire de données (dataset '{sanitized.get("dataset_name", "")}', {sanitized.get("n_rows", 0)} lignes, {sanitized.get("n_columns", 0)} colonnes) :
+{_variables_summary_from_payload(sanitized)}
 
 Noms exacts de variables autorisés (utiliser UNIQUEMENT ces noms) :
 {json.dumps(allowed_vars, ensure_ascii=False)}
@@ -686,6 +710,7 @@ def build_analysis_plan(
     question: str,
     data_dictionary: DataDictionary,
     llm: LLMProvider,
+    privacy_level: PrivacyLevel = PrivacyLevel.METADATA_ONLY,
 ) -> AnalysisPlan:
     """Génère un plan d'analyse structuré (2 étapes)."""
     catalog = get_method_catalog(data_dictionary=data_dictionary)
@@ -693,22 +718,23 @@ def build_analysis_plan(
     if not catalog:
         raise ValueError("Aucune méthode disponible dans le catalogue filtré pour ce dictionnaire de données.")
     catalog = _prioritize_catalog(question, data_dictionary, catalog)
+    sanitized = sanitize_dictionary(data_dictionary, privacy_level)
 
     # Étape 1 : sélection méthode (catalogue compact uniquement)
     step1_confidence = "medium"
     step1_reason = ""
     try:
         selected_method, direct_plan, step1_confidence, step1_reason = _choose_method_or_plan(
-            question, data_dictionary, llm, catalog
+            question, data_dictionary, llm, catalog, privacy_level=privacy_level
         )
     except Exception as first_err:
         # Fallback robuste: ancien comportement en une étape (catalogue compact en contexte)
         selected_method, direct_plan = None, None
-        allowed_vars = list(data_dictionary.variables.keys())
+        allowed_vars = list(sanitized.get("variables", {}).keys())
         context = f"""Question de recherche : {question}
 
-Dictionnaire de données (dataset '{data_dictionary.dataset_name}', {data_dictionary.n_rows} lignes, {data_dictionary.n_columns} colonnes) :
-{_variables_summary(data_dictionary)}
+Dictionnaire de données (dataset '{sanitized.get("dataset_name", "")}', {sanitized.get("n_rows", 0)} lignes, {sanitized.get("n_columns", 0)} colonnes) :
+{_variables_summary_from_payload(sanitized)}
 
 Noms exacts de variables autorisés (utiliser UNIQUEMENT ces noms) :
 {json.dumps(allowed_vars, ensure_ascii=False)}
@@ -784,11 +810,11 @@ Propose un plan d'analyse structuré en respectant le schéma JSON attendu."""
     }
 
     roles = _infer_roles(question, data_dictionary)
-    allowed_vars = list(data_dictionary.variables.keys())
+    allowed_vars = list(sanitized.get("variables", {}).keys())
     context = f"""Question de recherche : {question}
 
-Dictionnaire de données (dataset '{data_dictionary.dataset_name}', {data_dictionary.n_rows} lignes, {data_dictionary.n_columns} colonnes) :
-{_variables_summary(data_dictionary)}
+Dictionnaire de données (dataset '{sanitized.get("dataset_name", "")}', {sanitized.get("n_rows", 0)} lignes, {sanitized.get("n_columns", 0)} colonnes) :
+{_variables_summary_from_payload(sanitized)}
 
 Noms exacts de variables autorisés (utiliser UNIQUEMENT ces noms) :
 {json.dumps(allowed_vars, ensure_ascii=False)}
