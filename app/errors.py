@@ -38,6 +38,26 @@ class DependencyMissingError(StatisticalIDEError):
         self.extra = extra
 
 
+class StorageError(StatisticalIDEError):
+    """Levée lorsqu'un accès ou une opération de stockage est refusé ou échoue."""
+
+    def __init__(
+        self,
+        message: str = "Accès au stockage refusé.",
+    ) -> None:
+        super().__init__(message)
+
+
+class SchemaVersionError(StorageError):
+    """Levée lorsqu'une version de schéma persistée est absente ou non supportée."""
+
+    def __init__(
+        self,
+        message: str = "Version de schéma inconnue ou non supportée.",
+    ) -> None:
+        super().__init__(message)
+
+
 class InvalidMethodInputError(StatisticalIDEError):
     """Levée lorsque les données fournies à une méthode statistique sont invalides.
 
