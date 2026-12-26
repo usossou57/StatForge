@@ -905,7 +905,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | T31.5 | (ex-T29.5) Tag v2.0.0 (humain) | CHANGELOG.md | ✅ |
 | **32** | **Fondations V3** | | |
 | T32.1 | Contexte, stockage, écriture atomique | app/core/ | ✅ |
-| T32.2 | Services projets et données | app/services/ | ⬜ |
+| T32.2 | Services projets et données | app/services/ | ✅ |
 | T32.3 | Service d’analyses + RunSpec | app/services/analyses.py | ⬜ |
 | T32.4 | Brancher l’UI existante sur les services | app/ui/ | ⬜ |
 | T32.5 | Passerelle de confidentialité IA | app/agent/privacy.py | ⬜ |
