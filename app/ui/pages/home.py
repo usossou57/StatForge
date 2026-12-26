@@ -1,0 +1,79 @@
+"""Page Accueil (T33.1/T33.2 minimal)."""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from app.services import analyses as analyses_service
+from app.services import projects as projects_service
+from app.ui.components import state
+from app.ui.components.helpers import load_analysis_entry
+
+
+def render() -> None:
+    state.init_state()
+    st.title("🏠 Accueil")
+    st.markdown(
+        "Bienvenue dans StatForge. Ouvrez un projet existant ou importez des "
+        "données pour démarrer une analyse."
+    )
+
+    ctx = state.runtime_context()
+    projects = projects_service.list_projects(ctx)
+    analyses = analyses_service.list_all_analyses(ctx)
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader("Projets récents")
+        if not projects:
+            st.info("Aucun projet pour le moment. Importez un fichier depuis la page Données.")
+        else:
+            for project in projects[:5]:
+                label = f"{project.get('name', 'Projet')} — {project.get('created_at', '')}"
+                if st.button(label, key=f"home_project_{project['project_id']}"):
+                    state.update(
+                        current_project_id=project["project_id"],
+                        current_dataset_id=None,
+                        dataset_name=project.get("name"),
+                        file_uploaded=False,
+                        df=None,
+                        dataset_overview=None,
+                        data_dictionary=None,
+                        current_result=None,
+                        current_analysis_id=None,
+                    )
+                    state.request_navigation("project")
+                    st.rerun()
+    with col2:
+        st.subheader("Dernières analyses")
+        if not analyses:
+            st.info("Aucune analyse sauvegardée.")
+        else:
+            for entry in analyses[:5]:
+                label = (
+                    f"{entry.get('method', 'analyse')} — "
+                    f"{entry.get('dataset_name') or entry.get('project_name') or 'dataset'}"
+                )
+                if st.button(label, key=f"home_analysis_{entry['analysis_id']}"):
+                    try:
+                        load_analysis_entry(entry)
+                        state.request_navigation("results")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Erreur lors du chargement : {exc}")
+
+    st.markdown("---")
+    st.subheader("Démarrer")
+    a, b = st.columns(2)
+    with a:
+        if st.button("📁 Importer des données", type="primary"):
+            state.request_navigation("data")
+            st.rerun()
+    with b:
+        if st.button("🗂️ Ouvrir un projet"):
+            state.request_navigation("project")
+            st.rerun()
+
+
+if __name__ == "__main__":
+    render()

@@ -690,12 +690,95 @@ def list_methods_summary(ctx: RuntimeContext) -> list[dict[str, str]]:
     ]
 
 
+def _build_params_from_plan(method_id: str, plan: Any) -> dict[str, Any]:
+    """Construit les paramètres d'appel à partir d'un AnalysisPlan.
+
+    Mapping basé sur la signature réelle de la méthode du registre.
+    """
+    outcome = str(getattr(plan, "outcome_variable", "") or "")
+    predictors = [str(p) for p in (getattr(plan, "predictor_variables", []) or [])]
+    reference_category = getattr(plan, "reference_category", None)
+
+    try:
+        _spec, func = get_method(method_id)
+    except KeyError as exc:
+        raise InvalidMethodInputError(
+            f"Méthode inconnue dans le registre : {method_id!r}."
+        ) from exc
+
+    signature = inspect.signature(func)
+    accepted = {
+        name
+        for name, p in signature.parameters.items()
+        if name != "df"
+        and p.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+    }
+
+    candidates: dict[str, Any] = {}
+
+    if "outcome" in accepted:
+        candidates["outcome"] = outcome
+    if "predictors" in accepted:
+        candidates["predictors"] = predictors
+    if "group" in accepted and predictors:
+        candidates["group"] = predictors[0]
+    if "var1" in accepted and "var2" in accepted:
+        if outcome and predictors:
+            candidates["var1"] = outcome
+            candidates["var2"] = predictors[0]
+        elif len(predictors) >= 2:
+            candidates["var1"] = predictors[0]
+            candidates["var2"] = predictors[1]
+    if "variables" in accepted:
+        vars_list = [v for v in [outcome, *predictors] if v]
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for v in vars_list:
+            if v not in seen:
+                seen.add(v)
+                deduped.append(v)
+        candidates["variables"] = deduped
+    if "columns" in accepted:
+        cols = [v for v in [outcome, *predictors] if v]
+        candidates["columns"] = cols or None
+    if "column" in accepted:
+        candidates["column"] = outcome or (predictors[0] if predictors else "")
+    if "x" in accepted and "y" in accepted:
+        if outcome and predictors:
+            candidates["x"] = outcome
+            candidates["y"] = predictors[0]
+        elif len(predictors) >= 2:
+            candidates["x"] = predictors[0]
+            candidates["y"] = predictors[1]
+    if "controls" in accepted:
+        candidates["controls"] = predictors[1:] if len(predictors) > 1 else []
+    if "reference_category" in accepted and reference_category:
+        candidates["reference_category"] = reference_category
+
+    params = {k: v for k, v in candidates.items() if k in accepted}
+
+    missing_required: list[str] = []
+    for name, parameter in signature.parameters.items():
+        if name == "df":
+            continue
+        if parameter.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD):
+            continue
+        if parameter.default is inspect.Parameter.empty and name not in params:
+            missing_required.append(name)
+    if missing_required:
+        raise InvalidMethodInputError(
+            f"Paramètres manquants pour la méthode '{method_id}' : "
+            f"{', '.join(missing_required)}. "
+            "Vérifiez la question/les variables sélectionnées."
+        )
+    return params
+
+
 def execute_analysis(
     ctx: RuntimeContext,
     project_id: str,
     df: pd.DataFrame,
     plan: Any,
-    *,
     research_question: str | None = None,
     dataset_name: str | None = None,
 ) -> tuple[str, AnalysisResult]:
@@ -703,30 +786,7 @@ def execute_analysis(
     method_id = normalize_method_id(str(getattr(plan, "proposed_method", "") or ""))
     if not method_id:
         raise InvalidMethodInputError("Méthode proposée absente du plan.")
-    outcome = str(getattr(plan, "outcome_variable", "") or "")
-    predictors = list(getattr(plan, "predictor_variables", []) or [])
-
-    if method_id == "chi_square":
-        if not outcome or not predictors:
-            raise InvalidMethodInputError(
-                "Le test du chi-carré nécessite deux variables."
-            )
-        params: dict[str, Any] = {"var1": outcome, "var2": predictors[0]}
-    elif method_id in ("t_test", "anova"):
-        if not outcome or not predictors:
-            raise InvalidMethodInputError(
-                f"La méthode '{method_id}' nécessite une variable cible et un groupe."
-            )
-        params = {"outcome": outcome, "group": predictors[0]}
-    else:
-        if not outcome:
-            raise InvalidMethodInputError(
-                f"La méthode '{method_id}' nécessite une variable cible."
-            )
-        params = {"outcome": outcome, "predictors": predictors}
-        reference_category = getattr(plan, "reference_category", None)
-        if reference_category:
-            params["reference_category"] = reference_category
+    params = _build_params_from_plan(method_id, plan)
 
     return _execute_and_archive(
         ctx,

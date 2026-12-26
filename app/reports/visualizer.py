@@ -56,18 +56,32 @@ def generate_coefficient_plot(
 # ──────────────────────────────────────────────────────────────────────
 
 
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _generate_forest_plot(result: AnalysisResult) -> plt.Figure | None:
     """Forest plot des coefficients avec intervalles de confiance."""
     coefficients = []
     for var_name in result.estimates.keys():
         estimate = result.estimates[var_name]
         ci = result.confidence_intervals.get(var_name, (None, None))
+        ci_lower = ci[0] if isinstance(ci, (list, tuple)) and len(ci) == 2 else None
+        ci_upper = ci[1] if isinstance(ci, (list, tuple)) and len(ci) == 2 else None
+        if not _is_number(estimate):
+            return None
+        if ci_lower is None:
+            ci_lower = estimate
+        if ci_upper is None:
+            ci_upper = estimate
+        if not (_is_number(ci_lower) and _is_number(ci_upper)):
+            return None
         coefficients.append(
             {
                 "variable": var_name,
-                "estimate": estimate,
-                "ci_lower": ci[0] if ci[0] is not None else estimate,
-                "ci_upper": ci[1] if ci[1] is not None else estimate,
+                "estimate": float(estimate),
+                "ci_lower": float(ci_lower),
+                "ci_upper": float(ci_upper),
             }
         )
 

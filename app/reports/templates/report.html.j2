@@ -110,7 +110,7 @@
     <h2>Variables</h2>
     <ul>
         {% for var_name, var_info in variables.items() %}
-        <li><strong>{{ var_name }}</strong> : {{ var_info.get('role', 'N/A') }}</li>
+        <li><strong>{{ var_name }}</strong> : {{ var_info.get('role', 'N/A') if var_info is mapping else (var_info if var_info is string else 'N/A') }}</li>
         {% endfor %}
     </ul>
 
@@ -139,10 +139,10 @@
             {% for coef in coefficients %}
             <tr>
                 <td>{{ coef.name }}</td>
-                <td>{{ "%.4f"|format(coef.estimate) }}</td>
-                <td>{{ "%.4f"|format(coef.se) }}</td>
-                <td>[{{ "%.4f"|format(coef.ci_lower) }}, {{ "%.4f"|format(coef.ci_upper) }}]</td>
-                <td>{{ "%.4e"|format(coef.p_value) }}</td>
+                <td>{{ coef.estimate_fmt if coef.estimate_fmt is defined else ("%.4f"|format(coef.estimate)) }}</td>
+                <td>{{ coef.se_fmt if coef.se_fmt is defined else ("%.4f"|format(coef.se)) }}</td>
+                <td>[{{ coef.ci_lower_fmt if coef.ci_lower_fmt is defined else ("%.4f"|format(coef.ci_lower)) }}, {{ coef.ci_upper_fmt if coef.ci_upper_fmt is defined else ("%.4f"|format(coef.ci_upper)) }}]</td>
+                <td>{{ coef.p_value_fmt if coef.p_value_fmt is defined else ("%.4e"|format(coef.p_value)) }}</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -153,7 +153,13 @@
     <h2>Métriques du modèle</h2>
     <ul>
         {% for metric, value in model_metrics.items() %}
+        {% if value is number %}
         <li><strong>{{ metric }}</strong> : {{ "%.4f"|format(value) }}</li>
+        {% elif value is mapping %}
+        <li><strong>{{ metric }}</strong> : <pre>{{ value }}</pre></li>
+        {% else %}
+        <li><strong>{{ metric }}</strong> : {{ value }}</li>
+        {% endif %}
         {% endfor %}
     </ul>
     {% endif %}

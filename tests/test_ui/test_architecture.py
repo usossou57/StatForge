@@ -80,7 +80,8 @@ def test_ui_imports_only_services_and_core_app_layers() -> None:
         for module, lineno in _iter_imports(path):
             if not module.startswith("app."):
                 continue
-            allowed = module.startswith(("app.services", "app.core"))
+            # UI may depend on services/core and on its own UI modules.
+            allowed = module.startswith(("app.services", "app.core", "app.ui"))
             if not allowed:
                 violations.append(f"{path.relative_to(ROOT)}:{lineno} importe {module}")
     assert violations == []

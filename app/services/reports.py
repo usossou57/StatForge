@@ -76,7 +76,7 @@ def generate_coefficient_plot(
     ctx: RuntimeContext,
     project_id: str,
     result: AnalysisResult,
-) -> bytes:
+) -> bytes | None:
     """Génère le graphique du résultat sous ``reports/plots`` du projet.
 
     Retourne les octets PNG pour affichage et téléchargement par l'UI.
@@ -90,14 +90,16 @@ def generate_coefficient_plot(
     ):
         paths.verify_tree(project_id)
         output_dir = paths.project_dir(project_id) / "reports" / "plots"
-        _generate_coefficient_plot(
-            result=result,
-            output_dir=str(output_dir),
-            filename=filename,
-        )
+        try:
+            _generate_coefficient_plot(
+                result=result,
+                output_dir=str(output_dir),
+                filename=filename,
+            )
+        except ValueError:
+            return None
         with plots_dir.open_read(filename) as handle:
             plot_bytes = handle.read()
-        plots_dir.write_atomic(filename, plot_bytes, 0o600)
         return plot_bytes
 
 

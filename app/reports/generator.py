@@ -85,6 +85,7 @@ def _generate_html_report(result: AnalysisResult) -> str:
         variables=result.variables,
         preprocessing=result.preprocessing,
         coefficients=coefficients_data,
+        model_metrics=result.model_metrics,
         diagnostics=diagnostics_data,
         warnings=result.warnings,
         assumptions_checked=result.assumptions_checked,
@@ -116,7 +117,12 @@ def _generate_markdown_report(result: AnalysisResult) -> str:
 
     # Variables
     for var_name, var_info in result.variables.items():
-        role = var_info.get("role", "N/A")
+        if isinstance(var_info, dict):
+            role = var_info.get("role", "N/A")
+        elif isinstance(var_info, str):
+            role = var_info
+        else:
+            role = "N/A"
         lines.append(f"- **{var_name}** : {role}")
     lines.append("")
 
@@ -141,9 +147,10 @@ def _generate_markdown_report(result: AnalysisResult) -> str:
         )
         for coef in coefficients_data:
             lines.append(
-                f"| {coef['name']} | {coef['estimate']:.4f} | "
-                f"{coef['se']:.4f} | [{coef['ci_lower']:.4f}, {coef['ci_upper']:.4f}] | "
-                f"{coef['p_value']:.4e} |"
+                f"| {coef['name']} | {coef.get('estimate_fmt', coef['estimate'])} | "
+                f"{coef.get('se_fmt', coef['se'])} | "
+                f"[{coef.get('ci_lower_fmt', coef['ci_lower'])}, {coef.get('ci_upper_fmt', coef['ci_upper'])}] | "
+                f"{coef.get('p_value_fmt', coef['p_value'])} |"
             )
         lines.append("")
 
@@ -152,7 +159,14 @@ def _generate_markdown_report(result: AnalysisResult) -> str:
         lines.append("## Métriques du modèle")
         lines.append("")
         for metric, value in result.model_metrics.items():
-            lines.append(f"- **{metric}** : {value:.4f}")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                lines.append(f"- **{metric}** : {value:.4f}")
+            elif isinstance(value, dict):
+                lines.append(f"- **{metric}** :")
+                for k, v in value.items():
+                    lines.append(f"  - {k}: {v}")
+            else:
+                lines.append(f"- **{metric}** : {value}")
         lines.append("")
 
     # Diagnostics
@@ -201,6 +215,18 @@ def _generate_markdown_report(result: AnalysisResult) -> str:
     return "\n".join(lines)
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _fmt_num(value: Any, fmt: str) -> str:
+    if _is_number(value):
+        return format(float(value), fmt)
+    if isinstance(value, dict):
+        return "[matrice]"
+    return str(value)
+
+
 def _prepare_coefficients_table(result: AnalysisResult) -> list[dict]:
     """Prépare les données pour le tableau des coefficients.
 
@@ -231,8 +257,16 @@ def _prepare_coefficients_table(result: AnalysisResult) -> list[dict]:
                 "ci_lower": ci_lower,
                 "ci_upper": ci_upper,
                 "p_value": p_value,
+                "estimate_fmt": _fmt_num(estimate, ".4f"),
+                "se_fmt": _fmt_num(se, ".4f"),
+                "ci_lower_fmt": _fmt_num(ci_lower, ".4f"),
+                "ci_upper_fmt": _fmt_num(ci_upper, ".4f"),
+                "p_value_fmt": _fmt_num(p_value, ".4e"),
+                "is_scalar": all(_is_number(v) for v in (estimate, se, ci_lower, ci_upper, p_value)),
             }
         )
+        # end loop
+    return coefficients
 
     return coefficients
 
