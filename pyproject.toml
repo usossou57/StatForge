@@ -82,6 +82,7 @@ pythonpath = ["."]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "r_required: tests requiring R (Rscript) and the relevant R packages",
+    "web: tests spécifiques au volet web (désactivés tant qu'aucun test web n'existe)",
 ]
 
 [tool.mypy]

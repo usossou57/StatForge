@@ -14,13 +14,15 @@ Avant toute intervention, lire et prendre en compte :
 
 1. `support/Spec-Technique-Statistical-IDE-pour-Qwen.md` : spécification technique V1.
 2. `support/Spec-Technique-Statistical-IDE-v2-pour-Qwen.md` : spécification technique V2 actualisée.
-3. `README.md` : présentation, installation et utilisation du projet.
-4. `CHANGELOG.md` : historique des évolutions.
-5. Les ADR disponibles dans `docs/adr/` : décisions architecturales.
+3. `support/Spec-Technique-StatForge-V3.md` : spécification V3 (active pour les phases V3 ; prolonge V1/V2).
+4. `support/Roadmap-StatForge-V3.md` : feuille de route V3.
+5. `docs/specs/` : point d’entrée local des specs (voir README).
+6. `docs/v3-audit.md` : audit factuel V3 (écarts/preuves).
+7. `README.md` : présentation, installation et utilisation du projet.
+8. `CHANGELOG.md` : historique des évolutions.
+9. Les ADR disponibles dans `docs/adr/` : décisions architecturales.
 
-Les spécifications V1 et V2 constituent les références fonctionnelles et techniques du projet.
-
-La V2 prolonge la V1 : elle ne doit pas être interprétée comme un remplacement des exigences V1.
+Les spécifications V1, V2 et V3 constituent les références fonctionnelles et techniques du projet (V2 prolonge V1 ; V3 prolonge V1/V2).
 
 En cas de contradiction :
 - Respecter les décisions architecturales documentées dans les ADR.
@@ -293,3 +295,38 @@ Ne jamais prétendre avoir lu, testé, exécuté ou validé quelque chose qui ne
 En cas d'incertitude, l'indiquer clairement.
 
 **Priorité absolue : préserver la fiabilité scientifique et l'intégrité technique de StatForge.**
+
+
+## 15. Mode V3 / OpenCode (T30.5)
+
+### 15.1 Gabarit de tâche (V3 §8)
+Une session = **une tâche** = **un commit** (si autorisé). Invite type :
+
+1. Lire la tâche (spec V3 §9), les contrats §7 cités, les fichiers concernés et `docs/v3-audit.md`.
+2. Annoncer : fichiers à créer/modifier, tests, écarts constatés avec la spec.
+3. Si un cas d'arrêt V3 §0.2 se présente, s'arrêter et poser la question.
+4. Écrire les tests et le code, rien hors périmètre.
+5. Exécuter : `uv run ruff check .` ; `uv run mypy app/` ; `uv run pytest` (avec `-m "not web"` pour le volet Desktop).
+6. Rendre compte : commandes exécutées, résultats réels, ce qui n'a pas été vérifié, proposition de message de commit. Ne commiter qu'à demande explicite.
+
+### 15.2 Cas d'arrêt (V3 §0.2)
+S'arrêter et demander si :
+- un fichier/signature/format décrit par la spec n'existe pas ou diffère dans le dépôt ;
+- la tâche exige de modifier un contrat/signature publique existante ;
+- une dépendance non listée en §4 est nécessaire ;
+- un arbitrage §1.6 non tranché bloque la tâche ;
+- un test existant échoue avant la modification.
+
+Interdits V3 : enchaîner plusieurs tâches sans validation ; réécrire un module de calcul ; affaiblir/supprimer/`skip` un test pour le faire passer ; lire/envoyer des données réelles d’utilisateur ; écrire une clé API dans dépôt/journaux/tests ; cocher une case de suivi à la place de l’humain ; créer branche/fusionner/pousser/poser tag sans demande explicite.
+
+### 15.3 Commandes projet (référence)
+- Lint : `uv run ruff check .`
+- Types : `uv run mypy app/`
+- Tests Desktop (quand marqueur web actif) : `uv run pytest -m "not web"`
+- Tests complets : `uv run pytest`
+- App : `PYTHONPATH=. uv run streamlit run app/ui/streamlit_app.py`
+
+### 15.4 CI / marqueur web (V3 §9.2)
+- Marqueur pytest `web` à déclarer pour les tests spécifiques au volet web.
+- CI prévue en deux jobs : `desktop` (bloquant pour tous les tags) et `web` (marqueur `pytest -m web`, bloquant à partir de `v3.1.0-rc.1`).
+- Tant qu’il n’y a aucun test web, le job `web` reste inactif/non bloquant.
