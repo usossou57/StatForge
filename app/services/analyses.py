@@ -42,6 +42,8 @@ from app.results.archive import result_from_archive
 from app.results.models import AnalysisResult
 from app.services.projects import list_projects, open_project
 from app.statistics.registry import get_method, list_methods
+import importlib.util
+import unicodedata
 
 RUNSPEC_SCHEMA_VERSION = 1
 REPLAY_SCHEMA_VERSION = 1
@@ -678,6 +680,38 @@ def plan_needs_clarification(ctx: RuntimeContext, plan: Any) -> bool:
     return needs_clarification(plan)
 
 
+_EXTRA_PACKAGES = {
+    "survival": "lifelines",
+    "timeseries": "arch",
+    "multivariate": "factor_analyzer",
+    "embedding": "umap",
+    "econometrics": "linearmodels",
+    "causal": "networkx",
+    "ml": "shap",
+    "reporting": "weasyprint",
+}
+
+
+def _extra_installed(extra: str | None) -> bool:
+    if extra is None:
+        return True
+    pkg = _EXTRA_PACKAGES.get(extra)
+    if pkg is None:
+        return True
+    return importlib.util.find_spec(pkg) is not None
+
+
+def _normalize_text(value: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", value)
+    return "".join(c for c in nfkd if not unicodedata.combining(c)).lower()
+
+
+def _install_command(extra: str | None) -> str | None:
+    if not extra:
+        return None
+    return f"uv sync --extra {extra}"
+
+
 def list_methods_summary(ctx: RuntimeContext) -> list[dict[str, str]]:
     """Retourne le catalogue compact des méthodes pour l'UI."""
     return [
@@ -688,6 +722,62 @@ def list_methods_summary(ctx: RuntimeContext) -> list[dict[str, str]]:
         }
         for spec in list_methods()
     ]
+
+
+def search_methods_catalog(
+    ctx: RuntimeContext,
+    query: str = "",
+    family: str | None = None,
+    data_dictionary: Any | None = None,
+    compatible_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Recherche les méthodes pour l'UI (T33.5).
+
+    - Recherche insensible aux accents sur method_id, label_fr, famille.
+    - Compatibilité réutilisant get_method_catalog quand un dictionnaire est fourni.
+    - Méthodes indisponibles marquées avec commande d'installation.
+    """
+    from app.agent.catalog import get_method_catalog
+
+    q = _normalize_text(query.strip())
+    family_filter = (family or "").strip()
+
+    compatible_ids: set[str] | None = None
+    if data_dictionary is not None:
+        compatible_ids = {
+            str(m["method_id"])
+            for m in get_method_catalog(data_dictionary=data_dictionary)
+        }
+
+    items: list[dict[str, Any]] = []
+    for spec in list_methods():
+        if family_filter and family_filter != "Toutes" and spec.family != family_filter:
+            continue
+        haystack = " ".join(
+            _normalize_text(x) for x in (spec.method_id, spec.label_fr, spec.family)
+        )
+        if q and q not in haystack:
+            continue
+        available = _extra_installed(spec.extra)
+        compatible = compatible_ids is None or spec.method_id in compatible_ids
+        if compatible_only and compatible_ids is not None and not compatible:
+            continue
+        items.append(
+            {
+                "method_id": spec.method_id,
+                "label_fr": spec.label_fr,
+                "family": spec.family,
+                "extra": spec.extra,
+                "available": available,
+                "compatible": compatible,
+                "install_command": _install_command(spec.extra) if not available else None,
+            }
+        )
+
+    items.sort(
+        key=lambda x: (not x["compatible"], not x["available"], x["family"], x["method_id"])
+    )
+    return items
 
 
 def _build_params_from_plan(method_id: str, plan: Any) -> dict[str, Any]:

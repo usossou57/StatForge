@@ -199,9 +199,49 @@ def _render_loaded_readonly(result: Any) -> None:
         st.code(code, language="python")
 
 
+def _render_methods_catalog(data_dictionary: Any | None) -> None:
+    with st.expander("📚 Recherche de méthodes", expanded=False):
+        query = st.text_input(
+            "Rechercher (méthode, famille, mot-clé)",
+            key="method_search_query",
+            placeholder="ex: régression, correlation, survie...",
+        )
+        families = ["Toutes"] + sorted({m["family"] for m in analyses_service.list_methods_summary(state.runtime_context())})
+        family = st.selectbox("Famille", families, key="method_search_family")
+        only_compatible = st.checkbox(
+            "Afficher uniquement les méthodes compatibles avec les données chargées",
+            value=bool(data_dictionary),
+            disabled=data_dictionary is None,
+            key="method_search_compatible_only",
+        )
+        items = analyses_service.search_methods_catalog(
+            state.runtime_context(),
+            query=query,
+            family=None if family == "Toutes" else family,
+            data_dictionary=data_dictionary,
+            compatible_only=bool(only_compatible and data_dictionary is not None),
+        )
+        st.caption(f"{len(items)} méthode(s)")
+        for item in items:
+            label = f"{item['method_id']} — {item['label_fr']} ({item['family']})"
+            if not item["available"]:
+                cmd = item.get("install_command") or ""
+                st.markdown(
+                    f"- :gray[{label}]  \n  Indisponible. Installation : `{cmd}`"
+                )
+            elif data_dictionary is not None and not item["compatible"]:
+                st.markdown(
+                    f"- :gray[{label}]  \n  Non compatible avec les données actuelles."
+                )
+            else:
+                st.markdown(f"- **{item['method_id']}** — {item['label_fr']} ({item['family']})")
+
+
 def render() -> None:
     state.init_state()
     st.title("🔍 Analyses")
+
+    _render_methods_catalog(state.get("data_dictionary"))
 
     if not state.get("file_uploaded", False):
         current_result = state.get("current_result")
