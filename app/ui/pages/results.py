@@ -252,7 +252,54 @@ def render() -> None:
             st.exception(e)
 
     st.markdown("---")
-    st.subheader("9. Historique des analyses")
+    st.subheader("9. Comparaison d'analyses")
+    st.markdown(
+        "Comparez 2 à 4 analyses du même projet (même famille, même variable réponse, même effectif). "
+        "Aucun modèle n'est désigné automatiquement comme meilleur."
+    )
+    compare_project_id = state.get("current_project_id")
+    if compare_project_id:
+        try:
+            all_entries = analyses_service.list_all_analyses(ctx)
+            project_entries = [e for e in all_entries if e.get("project_id") == compare_project_id]
+            options = {
+                f"{e.get('analysis_id', '')[:8]} — {e.get('method', '')} — {e.get('research_question', '')[:60]}": e.get("analysis_id")
+                for e in project_entries
+                if e.get("analysis_id")
+            }
+            selected_labels = st.multiselect(
+                "Analyses à comparer (2 à 4)",
+                list(options.keys()),
+                key="compare_analysis_ids",
+            )
+            selected_ids = [options[label] for label in selected_labels]
+            if st.button("Comparer les analyses sélectionnées", key="compare_analyses_btn"):
+                if len(selected_ids) < 2 or len(selected_ids) > 4:
+                    st.error("Sélectionnez entre 2 et 4 analyses.")
+                else:
+                    try:
+                        comparison = analyses_service.compare_analyses(ctx, compare_project_id, selected_ids)
+                        table = comparison.get("comparison_table", [])
+                        if isinstance(table, list) and table:
+                            # Ne pas afficher is_best / ne pas désigner de meilleur modèle.
+                            rows = []
+                            for row in table:
+                                if not isinstance(row, dict):
+                                    continue
+                                rows.append({k: v for k, v in row.items() if k != "is_best"})
+                            st.dataframe(pd.DataFrame(rows), use_container_width=True)
+                        else:
+                            st.info("Aucun tableau de comparaison disponible.")
+                        st.caption("Critères non comparables : familles différentes, variables réponses différentes ou effectifs différents.")
+                    except Exception as exc:
+                        st.error(f"Comparaison impossible : {exc}")
+        except Exception as exc:
+            st.warning(f"Impossible de charger les analyses pour comparaison : {exc}")
+    else:
+        st.info("Ouvrez un projet pour comparer ses analyses.")
+
+    st.markdown("---")
+    st.subheader("10. Historique des analyses")
     if st.button("🔄 Rafraîchir l'affichage de l'historique", key="refresh_history_btn", type="secondary"):
         st.rerun()
 
