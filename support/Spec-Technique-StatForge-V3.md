@@ -899,7 +899,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | **31** | **Reprise de la phase 29 (stabilisation V2)** | | |
 | T31.0 | Environnement R de référence complet | .github/workflows/ci-r.yml | ✅ |
 | T31.1 | (ex-T29.1) Benchmarks de performance | tests/benchmarks/performance/ | ✅ |
-| T31.2 | (ex-T29.2) Audit des faux positifs | tests/test_diagnostics/ | ⬜ |
+| T31.2 | (ex-T29.2) Audit des faux positifs | tests/test_diagnostics/ | ✅ |
 | T31.3 | (ex-T29.3) Documentation générée | docs/, README.md | ⬜ |
 | T31.4 | (ex-T29.4) Tests utilisateurs V2 (humain) | — | ⬜ |
 | T31.5 | (ex-T29.5) Tag v2.0.0 (humain) | CHANGELOG.md | ⬜ |
