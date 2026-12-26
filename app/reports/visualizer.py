@@ -45,7 +45,10 @@ def generate_coefficient_plot(
             f"Aucun graphique disponible pour la méthode '{result.method}'."
         )
 
-    fig.savefig(file_path, dpi=150, bbox_inches="tight")
+    fig.patch.set_facecolor("white")
+    for ax in fig.get_axes():
+        ax.set_facecolor("white")
+    fig.savefig(file_path, dpi=150, bbox_inches="tight", facecolor="white", edgecolor="none")
     plt.close(fig)
 
     return str(file_path)
