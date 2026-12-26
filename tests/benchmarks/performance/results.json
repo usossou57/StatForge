@@ -1,0 +1,143 @@
+{
+  "machine": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "python": "3.11.16",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "cpu_count": 8
+  },
+  "results": [
+    {
+      "family": "descriptive",
+      "method": "run_summarize_variables",
+      "n_rows": 100000,
+      "seconds": 0.2053,
+      "rss_mb_before": 274.16,
+      "rss_mb_after": 275.41,
+      "rss_mb_delta": 1.25,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "inference",
+      "method": "run_t_test",
+      "n_rows": 100000,
+      "seconds": 0.0095,
+      "rss_mb_before": 275.41,
+      "rss_mb_after": 276.66,
+      "rss_mb_delta": 1.25,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "inference",
+      "method": "run_anova",
+      "n_rows": 100000,
+      "seconds": 0.3896,
+      "rss_mb_before": 276.66,
+      "rss_mb_after": 288.69,
+      "rss_mb_delta": 12.03,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "regression",
+      "method": "run_linear_regression",
+      "n_rows": 100000,
+      "seconds": 0.2758,
+      "rss_mb_before": 288.69,
+      "rss_mb_after": 339.96,
+      "rss_mb_delta": 51.27,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "regression",
+      "method": "run_logistic_regression",
+      "n_rows": 100000,
+      "seconds": 0.3297,
+      "rss_mb_before": 339.96,
+      "rss_mb_after": 359.62,
+      "rss_mb_delta": 19.65,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "diagnostic",
+      "method": "run_correlation",
+      "n_rows": 100000,
+      "seconds": 0.0452,
+      "rss_mb_before": 359.62,
+      "rss_mb_after": 359.62,
+      "rss_mb_delta": 0.0,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "descriptive",
+      "method": "run_summarize_variables",
+      "n_rows": 1000000,
+      "seconds": 3.4719,
+      "rss_mb_before": 404.0,
+      "rss_mb_after": 406.3,
+      "rss_mb_delta": 2.3,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "inference",
+      "method": "run_t_test",
+      "n_rows": 1000000,
+      "seconds": 0.0488,
+      "rss_mb_before": 406.3,
+      "rss_mb_after": 406.3,
+      "rss_mb_delta": 0.0,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "inference",
+      "method": "run_anova",
+      "n_rows": 1000000,
+      "seconds": 3.6284,
+      "rss_mb_before": 406.3,
+      "rss_mb_after": 487.93,
+      "rss_mb_delta": 81.63,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "regression",
+      "method": "run_linear_regression",
+      "n_rows": 1000000,
+      "seconds": 1.9419,
+      "rss_mb_before": 487.93,
+      "rss_mb_after": 959.15,
+      "rss_mb_delta": 471.21,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "regression",
+      "method": "run_logistic_regression",
+      "n_rows": 1000000,
+      "seconds": 3.0503,
+      "rss_mb_before": 959.15,
+      "rss_mb_after": 1167.09,
+      "rss_mb_delta": 207.95,
+      "ok": true,
+      "error": null
+    },
+    {
+      "family": "diagnostic",
+      "method": "run_correlation",
+      "n_rows": 1000000,
+      "seconds": 0.2705,
+      "rss_mb_before": 1167.09,
+      "rss_mb_after": 1167.09,
+      "rss_mb_delta": 0.0,
+      "ok": true,
+      "error": null
+    }
+  ]
+}

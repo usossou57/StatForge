@@ -62,6 +62,12 @@ StatForge/
 └── README.md
 
 
+## 📚 Documentation
+
+- Catalogue des méthodes (généré depuis le registre) : `docs/methods.md`
+- Limites de performance : `docs/performance-limits.md`
+- Audit V3 : `docs/v3-audit.md`
+
 ## 📋 Prérequis
 
 - **Python 3.11+**

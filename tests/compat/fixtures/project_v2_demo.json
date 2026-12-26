@@ -1,0 +1,52 @@
+{
+  "project_id": "compat_demo_lr",
+  "created_at": "2026-01-01T00:00:00+00:00",
+  "dataset_name": "demo.csv",
+  "dataset_hash": null,
+  "dataset_rows": 20,
+  "dataset_columns": 2,
+  "research_question": "Effet de x sur y ?",
+  "proposed_method": "linear_regression",
+  "outcome_variable": "y",
+  "predictor_variables": [
+    "x"
+  ],
+  "reference_category": null,
+  "study_design": "predictive",
+  "confidence": "high",
+  "rationale": "demo",
+  "assumptions_to_check": [
+    "linearite"
+  ],
+  "method": "linear_regression",
+  "sample_size": 20,
+  "estimates": {
+    "Intercept": 0.0,
+    "x": 1.0
+  },
+  "p_values": {
+    "Intercept": 1.0,
+    "x": 0.01
+  },
+  "model_metrics": {
+    "r2": 0.9
+  },
+  "diagnostics": [],
+  "warnings": [],
+  "assumptions_checked": [],
+  "generated_code": "print('demo')",
+  "execution_log": [],
+  "software_versions": {
+    "python": "3.11"
+  },
+  "preprocessing": [],
+  "variables": {
+    "x": {
+      "role": "predictor"
+    },
+    "y": {
+      "role": "outcome"
+    }
+  },
+  "project_path": null
+}

@@ -7,35 +7,66 @@ from pathlib import Path
 
 import pytest
 
-from app.agent.llm_provider import GroqProvider, LLMProvider
+from app.agent.llm_provider import (
+    DeepSeekProvider,
+    GeminiProvider,
+    GroqProvider,
+    LLMProvider,
+)
 from app.data.models import DataDictionary, Variable
 from app.planner.planner import build_analysis_plan
 
 
 @pytest.fixture
 def llm_provider() -> LLMProvider:
-    """Fournit un LLMProvider réel (Groq) pour les tests de benchmark."""
+    """Fournit un LLMProvider réel pour les tests de benchmark live."""
     if os.environ.get("RUN_LIVE_LLM_BENCHMARKS") != "1":
         pytest.skip(
             "Benchmark LLM live désactivé : définir RUN_LIVE_LLM_BENCHMARKS=1 "
-            "pour l'exécuter (appels réseau réels vers Groq)."
+            "pour l'exécuter (appels réseau réels)."
         )
+
+    provider_name = os.environ.get("BENCHMARK_PROVIDER", "groq").lower()
+    if provider_name == "gemini":
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            pytest.skip("GEMINI_API_KEY/GOOGLE_API_KEY non définie, test de benchmark ignoré.")
+        model = os.environ.get("BENCHMARK_MODEL", "gemini-2.0-flash")
+        return GeminiProvider(api_key=api_key, model=model)
+
+    if provider_name == "deepseek":
+        api_key = os.environ.get("DEEPSEEK_API_KEY")
+        if not api_key:
+            pytest.skip("DEEPSEEK_API_KEY non définie, test de benchmark ignoré.")
+        model = os.environ.get("BENCHMARK_MODEL", "deepseek-chat")
+        return DeepSeekProvider(api_key=api_key, model=model)
 
     api_key = os.environ.get("GROQ_API_KEY")
     if not api_key:
         pytest.skip("GROQ_API_KEY non définie, test de benchmark ignoré.")
-
-    return GroqProvider(api_key=api_key, model="qwen/qwen3.8-27b")
+    model = os.environ.get("BENCHMARK_MODEL", "qwen/qwen3.8-27b")
+    return GroqProvider(api_key=api_key, model=model)
 
 
 @pytest.fixture
 def research_questions() -> list[dict]:
-    """Charge le jeu de 20 questions de recherche."""
+    """Charge le jeu de 40 questions de recherche (T27.3).
+
+    Supporte un sous-ensemble via env vars (lots) :
+    - BENCHMARK_OFFSET (0-based, défaut 0)
+    - BENCHMARK_LIMIT (défaut: toutes les questions restantes)
+    """
     fixtures_path = (
         Path(__file__).parent.parent / "fixtures" / "research_questions.json"
     )
     with open(fixtures_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        questions = json.load(f)
+    offset = int(os.environ.get("BENCHMARK_OFFSET", "0"))
+    limit_raw = os.environ.get("BENCHMARK_LIMIT")
+    limit = int(limit_raw) if limit_raw else len(questions) - offset
+    selected = questions[offset : offset + limit]
+    print(f"[benchmark] lot: offset={offset} limit={limit} count={len(selected)}", flush=True)
+    return selected
 
 
 @pytest.fixture
@@ -54,7 +85,7 @@ def comprehensive_data_dictionary() -> DataDictionary:
                 name="study_hours", dtype="numeric", semantic_type="continuous"
             ),
             "attendance": Variable(
-                name="attendance", dtype="numeric", semantic_type="continuous"
+                name="attendance", dtype="numeric", semantic_type="count"
             ),
             "previous_gpa": Variable(
                 name="previous_gpa", dtype="numeric", semantic_type="continuous"
@@ -90,10 +121,10 @@ def comprehensive_data_dictionary() -> DataDictionary:
                 name="sales", dtype="numeric", semantic_type="continuous"
             ),
             "time_to_relapse": Variable(
-                name="time_to_relapse", dtype="numeric", semantic_type="continuous"
+                name="time_to_relapse", dtype="numeric", semantic_type="duration"
             ),
             "survival_time": Variable(
-                name="survival_time", dtype="numeric", semantic_type="continuous"
+                name="survival_time", dtype="numeric", semantic_type="duration"
             ),
             "advertising_spend": Variable(
                 name="advertising_spend", dtype="numeric", semantic_type="continuous"
@@ -313,13 +344,46 @@ def test_benchmark_planner_success_rate(
         expected_outcome = question_data["expected_outcome"]
         expected_design = question_data["expected_design"]
 
-        try:
-            plan = build_analysis_plan(
-                question=question,
-                data_dictionary=comprehensive_data_dictionary,
-                llm=llm_provider,
-            )
+        max_attempts = 4
+        last_error: Exception | None = None
+        plan = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                plan = build_analysis_plan(
+                    question=question,
+                    data_dictionary=comprehensive_data_dictionary,
+                    llm=llm_provider,
+                )
+                last_error = None
+                break
+            except Exception as e:
+                last_error = e
+                msg = str(e)
+                is_rate_limit = "429" in msg or "Too Many Requests" in msg or "rate limit" in msg.lower()
+                is_transient_network = any(
+                    s in msg.lower()
+                    for s in [
+                        "name or service not known",
+                        "temporary failure in name resolution",
+                        "connection error",
+                        "timed out",
+                        "timeout",
+                        "network is unreachable",
+                        "connection reset",
+                    ]
+                )
+                if (is_rate_limit or is_transient_network) and attempt < max_attempts:
+                    wait_s = 45 * attempt  # 45s, 90s, 135s
+                    reason = "rate-limited" if is_rate_limit else "network-error"
+                    print(
+                        f"[{i+1}/{len(research_questions)}] Q{question_id} {reason} (attempt {attempt}/{max_attempts}), wait {wait_s}s...",
+                        flush=True,
+                    )
+                    time.sleep(wait_s)
+                    continue
+                break
 
+        if last_error is None and plan is not None:
             successful_plans += 1
 
             if plan.proposed_method == expected_method:
@@ -331,31 +395,35 @@ def test_benchmark_planner_success_rate(
             if plan.study_design == expected_design:
                 correct_designs += 1
 
-            results.append(
-                {
-                    "id": question_id,
-                    "status": "success",
-                    "method_correct": plan.proposed_method == expected_method,
-                    "outcome_correct": plan.outcome_variable == expected_outcome,
-                    "design_correct": plan.study_design == expected_design,
-                    "confidence": plan.confidence,
-                }
+            result = {
+                "id": question_id,
+                "status": "success",
+                "method_correct": plan.proposed_method == expected_method,
+                "outcome_correct": plan.outcome_variable == expected_outcome,
+                "design_correct": plan.study_design == expected_design,
+                "confidence": plan.confidence,
+                "got_method": plan.proposed_method,
+                "expected_method": expected_method,
+            }
+            results.append(result)
+            print(
+                f"[{i+1}/{len(research_questions)}] Q{question_id} ok={result['method_correct']} "
+                f"expected={expected_method} got={plan.proposed_method} conf={plan.confidence}",
+                flush=True,
             )
-
-        except Exception as e:
+        else:
             results.append(
                 {
                     "id": question_id,
                     "status": "failed",
-                    "error": str(e),
+                    "error": str(last_error),
                 }
             )
+            print(f"[{i+1}/{len(research_questions)}] Q{question_id} FAILED: {last_error}", flush=True)
 
-        # ⚠️ PAUSE OBLIGATOIRE : 15 secondes entre chaque requête pour respecter
-        # la limite stricte de 1000 OTPM (Output Tokens Per Minute) de Groq.
-        # Cela permet au compteur de se réinitialiser complètement.
+        # Pause modérée entre questions + backoff explicite en cas de 429 (ci-dessus).
         if i < len(research_questions) - 1:
-            time.sleep(15)
+            time.sleep(30)
 
     total_questions = len(research_questions)
     success_rate = successful_plans / total_questions

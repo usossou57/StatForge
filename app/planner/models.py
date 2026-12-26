@@ -22,7 +22,7 @@ class AnalysisPlan(BaseModel):
         description="Liste des noms des variables prédictives"
     )
     study_design: Literal[
-        "cross_sectional", "comparative", "associative", "predictive"
+        "cross_sectional", "comparative", "associative", "predictive", "longitudinal"
     ] = Field(description="Type de plan d'étude")
     proposed_method: str = Field(
         description="Méthode statistique proposée (ex: 'linear_regression')"

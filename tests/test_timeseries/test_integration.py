@@ -42,6 +42,7 @@ TIMESERIES_METHOD_IDS = {
     "local_level_model",
     "unobserved_components",
     "forecast_series",
+    "backtest",
     "backtest_series",
 }
 TIMESERIES_TOOL_NAMES = {
