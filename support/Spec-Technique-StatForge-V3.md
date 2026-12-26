@@ -892,7 +892,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | T27.8 | (V2) Tests + test utilisateur — jalon V2-RC (v1.3.0) | tests/test_agent/, tests/test_planner/ | ✅ |
 | **30** | **Audit et cadrage** | | |
 | T30.1 | Audit du dépôt | docs/v3-audit.md | ✅ |
-| T30.2 | Tests de compatibilité des contrats et formats | tests/compat/ | ⬜ |
+| T30.2 | Tests de compatibilité des contrats et formats | tests/compat/ | ✅ |
 | T30.3 | Audit sécurité : sandbox, rejeu, code généré, envois IA | docs/v3-audit.md | ⬜ |
 | T30.4 | Arbitrages et ADR-006 à 013 (humain) | docs/adr/ | ⬜ |
 | T30.5 | AGENTS.md | AGENTS.md | ⬜ |
