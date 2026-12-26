@@ -133,3 +133,31 @@ Constat initial limité (non exhaustif) :
 ## 13. Action documentaire réalisée (T30.1)
 
 - Correction C-11 appliquée dans `support/Spec-Technique-Statistical-IDE-v2-pour-Qwen.md` : lignes T27.5–T27.7 reformatées avec colonnes `Fichier principal` et `Statut` séparées (`| app/ui/ | ✅ |`).
+
+
+## 14. T30.3 — Audit sécurité et confidentialité (baseline)
+
+Preuves : `tests/compat/test_privacy_baseline.py` (xfail C-02/T32.5), inspection code.
+
+### Classification C-02 / C-03 / C-06 / C-12 / C-13
+
+| ID | Statut | Preuve | Détail / proposition |
+|---|---|---|---|
+| C-02 | **Confirmé** | `tests/compat/test_privacy_baseline.py::test_planner_does_not_send_witness_metadata_values` (XFAIL, ref T32.5) ; `app/planner/planner.py` `_variables_summary()` inclut `semantic_type` et `levels[:5]` | Le planner envoie des métadonnées dictionnaire au LLM ; les valeurs témoins de `levels` apparaissent dans les messages. `source_path`/labels non observés dans ce prompt, mais la surface de fuite existe (DataDictionary contient labels/source_path). Proposition : T32.5 passerelle liste blanche. |
+| C-03 | **Confirmé** | `app/security/sandbox.py` `ALLOWED_IMPORTS` = pandas,numpy,scipy,statsmodels,matplotlib,math (+ sous-modules) | La sandbox n’autorise pas scikit-learn/lifelines/etc. Le code généré V2 peut importer d’autres libs (risque d’exécution sandbox refusée). Proposition : ne pas élargir automatiquement ; décision explicite + tests si extension. |
+| C-06 | **Confirmé** | `app/statistics/regression.py` (`compare_models(...) -> dict`) ; `app/statistics/registry.py` enregistre `compare_models` dans `_v1_callables` | Contrat registre annonce fonction retournant `AnalysisResult` (spec) mais `compare_models` retourne `dict` et est enregistré. Proposition : T30.2+ADR/implémentation réelle à trancher, pas de changement silencieux. |
+| C-12 | **Partiellement infirmé / risque résiduel** | `app/reproducibility/project.py::replay_analysis()` construit des arguments puis appelle `execute_tool(name, arguments, df)` ; n’exécute pas `generated_code` archivé | Le rejeu actuel ne fait pas `exec` du code archivé : il rejoue via registre/outils. Le constat “exécute du code archivé” est **infirmé pour l’implémentation actuelle** ; mais un projet importé reste une entrée non fiable et le code archivé est stocké (risque de confiance). Proposition : conserver blocage projets importés (T34.5/T40.4) et traiter le risque selon spec V3. |
+| C-13 | **Confirmé** | `app/data/importers.py::import_sql()` accepte `connection_url` libre + requête SQL, contrôle SELECT seulement | URL libre (ex: `sqlite:///...`) peut lire des fichiers accessibles au process. Aucun garde-fou mode web. Proposition : désactiver `import_sql` en mode web (T40.3). |
+
+### Inventaire appels `complete` / outils / HTTP
+
+- `LLMProvider.complete` défini dans `app/agent/llm_provider.py` (5 définitions : base + 4 providers). Providers observés : Groq, Gemini, DeepSeek (et base/protocole).
+- Couche HTTP : `httpx.Client` direct vers APIs (`https://api.groq.com/openai/v1`, Google Gemini endpoint, DeepSeek endpoint) ; pas de SDK officiel observé.
+- Outils : `execute_tool` (`app/agent/tools.py`) point d’entrée unique ; le LLM reçoit des schémas d’outils (`build_tool_schema`) mais l’exécution se fait localement.
+- Replay : `replay_analysis` (`app/reproducibility/project.py`) → normalise méthode → construit arguments → `execute_tool(...)`. Pas d’appel `exec` du code archivé.
+
+### Limites de cet audit
+
+- Pas de capture réseau réelle hors tests factices.
+- Audit complet de tous les chemins agent/orchestrator/UI non exhaustif (T30.3 baseline minimale livrée).
+- Pytest global a 2 échecs (voir §10).
