@@ -181,25 +181,26 @@ PAGES_LABELS = ["📁 Upload & Dictionnaire", "🧮 Données", "🔍 Analyse", "
 
 # Navigation programmatique (consommée une seule fois)
 if st.session_state["navigate_to"] is not None:
-    st.session_state["current_page"] = st.session_state["navigate_to"]
+    target = st.session_state["navigate_to"]
+    if target in PAGES_KEYS:
+        st.session_state["current_page"] = target
+        st.session_state["nav_radio"] = PAGES_LABELS[PAGES_KEYS.index(target)]
     st.session_state["navigate_to"] = None
 
 # Vérification défensive : si la clé n'est pas valide, on reset
 if st.session_state["current_page"] not in PAGES_KEYS:
     st.session_state["current_page"] = "upload"
 
-# Index de la page courante
-current_index = PAGES_KEYS.index(st.session_state["current_page"])
+# Initialisation/alignement du widget de navigation
+expected_label = PAGES_LABELS[PAGES_KEYS.index(st.session_state["current_page"])]
+if "nav_radio" not in st.session_state:
+    st.session_state["nav_radio"] = expected_label
 
-# Key dynamique pour forcer la recréation du widget quand la page change
-radio_key = f"nav_radio_{st.session_state['current_page']}"
-
-# Radio de navigation
+# Radio de navigation (clé stable pour éviter le double-clic)
 selected_label = st.sidebar.radio(
     "Navigation",
     PAGES_LABELS,
-    index=current_index,
-    key=radio_key,
+    key="nav_radio",
 )
 
 # Synchronisation : label sélectionné → clé stable
@@ -401,7 +402,13 @@ elif st.session_state["current_page"] == "donnees":
     st.markdown("Éditez les données, suivez le journal des transformations et annulez/rétablissez.")
 
     if st.session_state.get("df") is None:
-        st.warning("⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire'.")
+        if st.session_state.get("current_result") is not None:
+            st.info(
+                "ℹ️ Une analyse est chargée, mais les données brutes ne sont pas stockées dans le projet. "
+                "Rechargez le fichier source dans 'Upload & Dictionnaire' pour accéder à l'édition des données."
+            )
+        else:
+            st.warning("⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire'.")
         st.stop()
 
     from app.data.manager import DataManager
@@ -487,8 +494,76 @@ elif st.session_state["current_page"] == "analyse":
     st.title("🔍 Analyse statistique")
 
     if not st.session_state.get("file_uploaded", False):
+        if st.session_state.get("current_result") is not None:
+            st.info(
+                "ℹ️ Analyse sauvegardée chargée (lecture seule). Les données brutes ne sont pas stockées dans le projet : "
+                "pour relancer/modifier une analyse, rechargez le fichier source dans 'Upload & Dictionnaire'."
+            )
+            result = st.session_state["current_result"]
+            st.markdown(f"**Question :** {st.session_state.get('research_question', '') or getattr(result, 'research_question', '')}")
+            st.markdown(f"**Méthode :** {getattr(result, 'method', 'Inconnue')}")
+            st.markdown(f"**Taille échantillon :** {getattr(result, 'sample_size', 'N/A')}")
+
+            st.markdown("---")
+            st.subheader("Résultats chargés")
+
+            st.markdown("### Métriques du modèle")
+            if getattr(result, "model_metrics", None):
+                col1, col2, col3 = st.columns(3)
+                metrics_list = list(result.model_metrics.items())
+                for i, (metric, value) in enumerate(metrics_list[:3]):
+                    with [col1, col2, col3][i]:
+                        st.metric(
+                            label=str(metric).replace("_", " ").title(),
+                            value=f"{value:.4f}" if isinstance(value, float) else value,
+                        )
+                if len(metrics_list) > 3:
+                    st.dataframe(pd.DataFrame(metrics_list, columns=["Métrique", "Valeur"]), use_container_width=True)
+            else:
+                st.info("Aucune métrique disponible.")
+
+            st.markdown("### Coefficients estimés")
+            if getattr(result, "estimates", None):
+                coefficients_data = []
+                for var_name, estimate in result.estimates.items():
+                    se = result.standard_errors.get(var_name, 0.0) if getattr(result, "standard_errors", None) else 0.0
+                    p_value = result.p_values.get(var_name, 1.0) if getattr(result, "p_values", None) else 1.0
+                    ci = result.confidence_intervals.get(var_name, (0.0, 0.0)) if getattr(result, "confidence_intervals", None) else (0.0, 0.0)
+                    coefficients_data.append(
+                        {
+                            "Variable": var_name,
+                            "Estimation": f"{estimate:.4f}" if isinstance(estimate, (int, float)) else estimate,
+                            "Erreur Std.": f"{se:.4f}" if isinstance(se, (int, float)) else se,
+                            "IC 95%": f"[{ci[0]:.4f}, {ci[1]:.4f}]" if isinstance(ci, (tuple, list)) and len(ci) == 2 else ci,
+                            "p-value": f"{p_value:.4e}" if isinstance(p_value, (int, float)) else p_value,
+                            "Significatif": "✅" if isinstance(p_value, (int, float)) and p_value < 0.05 else "❌",
+                        }
+                    )
+                st.dataframe(pd.DataFrame(coefficients_data), use_container_width=True)
+            else:
+                st.info("Aucun coefficient disponible.")
+
+            if getattr(result, "diagnostics", None):
+                st.markdown("### Diagnostics")
+                for diag in result.diagnostics:
+                    severity = getattr(getattr(diag, "severity", None), "value", str(getattr(diag, "severity", "")))
+                    severity_emoji = {"certain_issue": "🔴", "probable_issue": "🟠", "warning": "🟡", "information": "🔵"}.get(severity, "")
+                    code = getattr(diag, "code", "")
+                    message = getattr(diag, "message", str(diag))
+                    st.markdown(f"{severity_emoji} **[{severity}]** {code}: {message}")
+
+            if getattr(result, "warnings", None):
+                st.markdown("### Avertissements")
+                for warning in result.warnings:
+                    st.warning(warning)
+
+            if getattr(result, "generated_code", None):
+                st.markdown("### Code reproductible")
+                st.code(result.generated_code, language="python")
+            st.stop()
         st.warning(
-            "⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire'."
+            "⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire' "
+            "ou charger une analyse sauvegardée depuis la page 'Projets'."
         )
         st.stop()
 
@@ -517,6 +592,7 @@ elif st.session_state["current_page"] == "analyse":
 
     st.subheader("2. Plan d'analyse proposé")
 
+    provider_name = st.selectbox("Fournisseur LLM", ["Groq", "Gemini", "DeepSeek"], key="llm_provider_name")
     if st.button(
         "🤖 Générer un plan d'analyse", type="primary", key="generate_plan_btn"
     ):
@@ -525,17 +601,39 @@ elif st.session_state["current_page"] == "analyse":
         else:
             with st.spinner("Génération du plan d'analyse via le LLM..."):
                 try:
-                    from app.agent.llm_provider import GroqProvider
                     from app.planner.planner import build_analysis_plan
 
-                    api_key = os.environ.get("GROQ_API_KEY")
-                    if not api_key:
-                        st.error(
-                            "❌ Clé API Groq non configurée. Définissez la variable GROQ_API_KEY."
-                        )
-                        st.stop()
+                    if provider_name == "Gemini":
+                        from app.agent.llm_provider import GeminiProvider
 
-                    llm = GroqProvider(api_key=api_key)
+                        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+                        if not api_key:
+                            st.error(
+                                "❌ Clé API Gemini non configurée. Définissez la variable GEMINI_API_KEY (ou GOOGLE_API_KEY)."
+                            )
+                            st.stop()
+                        llm = GeminiProvider(api_key=api_key)
+                    elif provider_name == "DeepSeek":
+                        from app.agent.llm_provider import DeepSeekProvider
+
+                        api_key = os.environ.get("DEEPSEEK_API_KEY")
+                        if not api_key:
+                            st.error(
+                                "❌ Clé API DeepSeek non configurée. Définissez la variable DEEPSEEK_API_KEY."
+                            )
+                            st.stop()
+                        llm = DeepSeekProvider(api_key=api_key)
+                    else:
+                        from app.agent.llm_provider import GroqProvider
+
+                        api_key = os.environ.get("GROQ_API_KEY")
+                        if not api_key:
+                            st.error(
+                                "❌ Clé API Groq non configurée. Définissez la variable GROQ_API_KEY."
+                            )
+                            st.stop()
+                        llm = GroqProvider(api_key=api_key)
+
                     plan = build_analysis_plan(
                         question=research_question,
                         data_dictionary=data_dictionary,
@@ -839,34 +937,53 @@ elif st.session_state["current_page"] == "projets":
         st.dataframe(pd.DataFrame(projects), use_container_width=True)
         ids = [p["project_id"] for p in projects]
         selected = st.selectbox("Ouvrir une analyse sauvegardée", ids, key="project_open_select")
-        if st.button("📂 Ouvrir la sélection"):
+
+        def _load_selected_project() -> tuple[bool, str]:
             selected_meta = next((p for p in projects if p["project_id"] == selected), None)
             if selected_meta is None:
-                st.error("Projet introuvable.")
-            else:
-                proj = load_project(selected_meta["file_path"])
-                st.session_state["current_project_id"] = proj.project_id
-                st.session_state["dataset_name"] = proj.dataset_name
-                # Rendre le résultat disponible pour la page Rapport
-                st.session_state["current_result"] = AnalysisResult(
-                    method=proj.method,
-                    dataset_id=proj.dataset_name,
-                    variables=proj.variables,
-                    sample_size=proj.sample_size,
-                    preprocessing=[p.get("description", str(p)) if isinstance(p, dict) else str(p) for p in proj.preprocessing],
-                    estimates=proj.estimates,
-                    standard_errors={},
-                    confidence_intervals={},
-                    p_values=proj.p_values,
-                    model_metrics=proj.model_metrics,
-                    diagnostics=proj.diagnostics,
-                    warnings=proj.warnings,
-                    assumptions_checked=proj.assumptions_checked,
-                    generated_code=proj.generated_code,
-                    execution_log=proj.execution_log,
-                    software_versions=proj.software_versions,
-                )
-                st.success(f"Projet chargé : {proj.project_id} ({proj.method})")
+                return False, "Projet introuvable."
+            proj = load_project(selected_meta["file_path"])
+            st.session_state["current_project_id"] = proj.project_id
+            st.session_state["dataset_name"] = proj.dataset_name
+            # Rendre le résultat disponible pour la page Rapport/Analyse
+            st.session_state["current_result"] = AnalysisResult(
+                method=proj.method,
+                dataset_id=proj.dataset_name,
+                variables=proj.variables,
+                sample_size=proj.sample_size,
+                preprocessing=[p.get("description", str(p)) if isinstance(p, dict) else str(p) for p in proj.preprocessing],
+                estimates=proj.estimates,
+                standard_errors={},
+                confidence_intervals={},
+                p_values=proj.p_values,
+                model_metrics=proj.model_metrics,
+                diagnostics=proj.diagnostics,
+                warnings=proj.warnings,
+                assumptions_checked=proj.assumptions_checked,
+                generated_code=proj.generated_code,
+                execution_log=proj.execution_log,
+                software_versions=proj.software_versions,
+            )
+            st.session_state["research_question"] = proj.research_question
+            return True, f"Projet chargé : {proj.project_id} ({proj.method})."
+
+        col_load, col_open = st.columns(2)
+        with col_load:
+            if st.button("📂 Charger", key="project_load_btn"):
+                ok, msg = _load_selected_project()
+                if ok:
+                    st.success(msg + " Rendez-vous sur la page Rapport pour voir le résultat.")
+                else:
+                    st.error(msg)
+        with col_open:
+            if st.button("📂 Charger et ouvrir", key="project_load_open_btn"):
+                ok, msg = _load_selected_project()
+                if ok:
+                    st.session_state["navigate_to"] = "rapport"
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
 
     st.markdown("---")
     st.caption("La sauvegarde automatique du projet courant est effectuée après chaque analyse exécutée.")
@@ -878,21 +995,21 @@ elif st.session_state["current_page"] == "projets":
 elif st.session_state["current_page"] == "rapport":
     st.title("📝 Génération de rapport")
 
-    if not st.session_state.get("file_uploaded", False):
-        st.warning(
-            "⚠️ Veuillez d'abord uploader un fichier dans la page 'Upload & Dictionnaire'."
-        )
-        st.stop()
-
     if st.session_state.get("current_result") is None:
-        st.warning("⚠️ Veuillez d'abord exécuter une analyse dans la page 'Analyse'.")
+        st.warning("⚠️ Aucun résultat disponible.")
         st.markdown("---")
         st.info(
             "Cette page génère un rapport professionnel à partir des résultats "
-            "d'une analyse statistique. Commencez par poser une question et "
-            "exécuter l'analyse dans la page ' Analyse'."
+            "d'une analyse statistique. Exécutez une analyse dans la page 'Analyse' "
+            "ou chargez une analyse sauvegardée depuis la page 'Projets'."
         )
         st.stop()
+
+    if not st.session_state.get("file_uploaded", False):
+        st.info(
+            "ℹ️ Analyse chargée sans fichier de données en mémoire. "
+            "Le rapport reste disponible ; pour rejouer/modifier les données, rechargez le fichier source dans 'Upload & Dictionnaire'."
+        )
 
     # Récupération défensive des variables au début de la page Rapport
     result = st.session_state["current_result"]
@@ -1350,21 +1467,42 @@ elif st.session_state["current_page"] == "rapport":
                     st.markdown(f"**Timestamp :** {entry['timestamp']}")
                     st.markdown(f"**Rejeux :** {display_count}")
 
-                    if st.button(
-                        "📂 Charger cette analyse", key=f"load_{entry['project_id']}"
-                    ):
-                        try:
-                            from app.reproducibility.project import load_project
+                    col_load, col_open = st.columns(2)
+                    with col_load:
+                        if st.button(
+                            "📂 Charger", key=f"load_{entry['project_id']}"
+                        ):
+                            try:
+                                from app.reproducibility.project import load_project
 
-                            project = load_project(entry["project_file"])
-                            st.session_state["current_result"] = project
-                            st.session_state["research_question"] = (
-                                project.research_question
-                            )
-                            st.success(f"Analyse {entry['project_id']} chargée !")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Erreur lors du chargement : {e}")
+                                project = load_project(entry["project_file"])
+                                st.session_state["current_result"] = project
+                                st.session_state["research_question"] = (
+                                    project.research_question
+                                )
+                                st.success(
+                                    f"Analyse {entry['project_id']} chargée. Rendez-vous sur la page Rapport pour voir le résultat."
+                                )
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Erreur lors du chargement : {e}")
+                    with col_open:
+                        if st.button(
+                            "📂 Charger et ouvrir", key=f"load_open_{entry['project_id']}"
+                        ):
+                            try:
+                                from app.reproducibility.project import load_project
+
+                                project = load_project(entry["project_file"])
+                                st.session_state["current_result"] = project
+                                st.session_state["research_question"] = (
+                                    project.research_question
+                                )
+                                st.session_state["navigate_to"] = "rapport"
+                                st.success(f"Analyse {entry['project_id']} chargée.")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Erreur lors du chargement : {e}")
         else:
             st.info("Aucune analyse sauvegardée pour le moment.")
 

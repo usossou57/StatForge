@@ -184,3 +184,29 @@ def test_execute_tool_missing_result() -> None:
             arguments={"output_format": "html"},
             result=None,
         )
+
+
+def _all_method_ids() -> list[str]:
+    from app.statistics.registry import list_methods
+
+    return sorted(spec.method_id for spec in list_methods())
+
+
+@pytest.mark.parametrize("method_id", _all_method_ids())
+def test_build_tool_schema_for_every_registry_method(method_id: str) -> None:
+    """T27.8: build_tool_schema génère un schéma valide pour chaque méthode du registre."""
+    from app.agent.tools import build_tool_schema
+
+    schema = build_tool_schema(method_id)
+
+    assert schema["type"] == "function"
+    fn = schema["function"]
+    assert fn["name"].startswith("run_") or fn["name"].startswith("check_")
+    assert isinstance(fn["description"], str) and fn["description"]
+    params = fn["parameters"]
+    assert params["type"] == "object"
+    assert isinstance(params["properties"], dict)
+    assert isinstance(params["required"], list)
+    # les paramètres df/data_dictionary ne doivent jamais être exposés au LLM
+    assert "df" not in params["properties"]
+    assert "data_dictionary" not in params["properties"]

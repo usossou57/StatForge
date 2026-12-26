@@ -45,6 +45,47 @@ def test_get_method_catalog_compact_and_filtered() -> None:
     assert all(e["method_id"] != "kaplan_meier" for e in filtered)
 
 
+def test_get_method_catalog_filters_by_types_sample_size_and_extras() -> None:
+    """T27.8: filtrage par types, taille d'échantillon, extras absents."""
+    dd = _dd()
+
+    # types : dictionnaire catégoriel uniquement -> pas de régression linéaire (outcome quantitatif)
+    cat_only = DataDictionary(
+        dataset_name="cat",
+        n_rows=200,
+        n_columns=2,
+        variables={
+            "sex": Variable(name="sex", dtype="categorical", semantic_type="binary", levels=["M", "F"]),
+            "group": Variable(name="group", dtype="categorical", semantic_type="nominal", levels=["A", "B"]),
+        },
+        source_path="",
+        file_hash="",
+    )
+    cat_ids = {e["method_id"] for e in get_method_catalog(data_dictionary=cat_only)}
+    assert "linear_regression" not in cat_ids
+    assert "chi_square" in cat_ids
+
+    # taille d'échantillon : n_rows trop petit exclut les méthodes avec min_sample_size élevé
+    tiny = DataDictionary(
+        dataset_name="tiny",
+        n_rows=5,
+        n_columns=3,
+        variables=dd.variables,
+        source_path="",
+        file_hash="",
+    )
+    tiny_ids = {e["method_id"] for e in get_method_catalog(data_dictionary=tiny)}
+    assert "linear_regression" not in tiny_ids  # min_sample_size > 5
+
+    # extras absents : sans extra survival/ml, les méthodes correspondantes sont absentes
+    no_extras = get_method_catalog(data_dictionary=dd, available_extras=set())
+    no_extra_ids = {e["method_id"] for e in no_extras}
+    assert "kaplan_meier" not in no_extra_ids
+    assert "random_forest_classifier" not in no_extra_ids
+    # méthode python sans extra reste présente
+    assert "linear_regression" in no_extra_ids
+
+
 def test_get_tool_spec_returns_single_schema() -> None:
     spec = get_tool_spec("linear_regression")
     assert spec is not None
