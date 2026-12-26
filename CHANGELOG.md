@@ -11,6 +11,14 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Unreleased]
+
+### Ajouté
+- T31.0: environnement R de référence (`scripts/install_r_packages.R`, `.github/workflows/ci-r.yml`)
+- T31.1: benchmarks de performance (100k/1M) + `docs/performance-limits.md`
+- T31.2: baseline audit faux positifs diagnostics sur 10 jeux propres
+- T31.3: génération `docs/methods.md` depuis le registre + test de cohérence
+
 ## [1.0.0] — 2026-10-05
 
 ### Ajouté
