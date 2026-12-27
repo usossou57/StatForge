@@ -300,6 +300,9 @@ def render() -> None:
 
     plan = state.get("current_plan")
     if plan is not None:
+        if state.get("plan_just_regenerated"):
+            st.success("✅ Plan régénéré avec la clarification. Le nouveau plan est affiché ci-dessous.")
+            state.set_value("plan_just_regenerated", False)
         if analyses_service.plan_needs_clarification(ctx, plan):
             st.warning("⚠️ Le plan a une confiance faible. Une clarification est nécessaire.")
             st.markdown("**Question reformulée par le LLM :**")
@@ -314,8 +317,26 @@ def render() -> None:
             )
             if st.button("🔄 Régénérer le plan avec la clarification", key="regenerate_plan_btn"):
                 if clarification:
-                    state.set_value("research_question", clarification)
-                    st.rerun()
+                    with st.spinner("Régénération du plan d'analyse..."):
+                        try:
+                            provider_name = state.get("llm_provider_name", "Groq")
+                            new_plan = analyses_service.generate_analysis_plan(
+                                ctx,
+                                clarification,
+                                data_dictionary,
+                                provider_name=provider_name,
+                            )
+                            chat = list(state.get("chat_history", []))
+                            chat.append({"role": "user", "content": clarification})
+                            state.update(
+                                current_plan=new_plan,
+                                research_question=clarification,
+                                chat_history=chat,
+                                plan_just_regenerated=True,
+                            )
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"❌ Erreur lors de la régénération : {e}")
                 else:
                     st.warning("Veuillez fournir une clarification.")
         else:
@@ -464,19 +485,29 @@ def render() -> None:
                         f"**Déclenchée par :** {correction_proposal['triggered_by']} "
                         f"(sévérité: {correction_proposal['triggered_severity']})"
                     )
-                    confirmation = st.checkbox("Je confirme que je souhaite appliquer cette correction", key="correction_confirmation")
-                    if st.button("✅ Appliquer la correction", disabled=not confirmation):
-                        with st.spinner("Application de la correction..."):
-                            try:
-                                corrected_result = analyses_service.apply_analysis_correction(
-                                    ctx, df, data_dictionary, correction_proposal, confirmed=True
-                                )
-                                state.update(current_result=corrected_result, current_analysis_id=None)
-                                st.success("✅ Correction appliquée avec succès !")
-                                st.rerun()
-                            except Exception as e:
-                                st.error(f"❌ Erreur lors de l'application de la correction : {e}")
-                                st.exception(e)
+                    auto_executable = correction_proposal.get("action") in {"run_firth_logistic"}
+                    if auto_executable:
+                        confirmation = st.checkbox(
+                            "Je confirme que je souhaite appliquer cette correction",
+                            key="correction_confirmation",
+                        )
+                        if st.button("✅ Appliquer la correction", disabled=not confirmation):
+                            with st.spinner("Application de la correction..."):
+                                try:
+                                    corrected_result = analyses_service.apply_analysis_correction(
+                                        ctx, df, data_dictionary, correction_proposal, confirmed=True
+                                    )
+                                    state.update(current_result=corrected_result, current_analysis_id=None)
+                                    st.success("✅ Correction appliquée avec succès !")
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"❌ Erreur lors de l'application de la correction : {e}")
+                                    st.exception(e)
+                    else:
+                        st.info(
+                            "Cette correction est proposée à titre d'action manuelle : "
+                            "elle n'est pas exécutable automatiquement pour le moment."
+                        )
 
                 st.markdown("---")
                 if st.button("📊 Voir les résultats complets", key="generate_report_btn"):

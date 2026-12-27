@@ -546,7 +546,14 @@ def execute_confirmed_action(
             "automatiquement : des données supplémentaires sont nécessaires."
         )
 
+    known_actions = sorted({r["action"] for r in _CORRECTION_RULES.values()})
+    if action_name in known_actions:
+        raise NotImplementedError(
+            f"L'action '{action_name}' est reconnue mais n'est pas encore "
+            "exécutable automatiquement. Appliquez la correction manuellement."
+        )
+
     raise ValueError(
         f"Action '{action_name}' non reconnue. "
-        f"Actions disponibles : {', '.join(sorted({r['action'] for r in _CORRECTION_RULES.values()}))}"
+        f"Actions connues : {', '.join(known_actions)}"
     )

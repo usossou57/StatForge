@@ -917,7 +917,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | T33.4 | Thèmes clair/sombre | .streamlit/config.toml | ✅ |
 | T33.5 | Recherche de méthodes | app/ui/pages/analyses.py | ✅ |
 | T33.6 | Résultats et comparaison | app/ui/pages/results.py | ✅ |
-| T33.7 | Test d’utilisabilité (humain) | docs/ux-tests.md | ⬜ |
+| T33.7 | Test d’utilisabilité (humain) | docs/ux-tests.md | ✅ |
 | **34** | **Academic Workspace** | | |
 | T34.1 | Modèles et persistance | app/academic/ | ⬜ |
 | T34.2 | Types de projets et assistant de création | app/academic/templates.py | ⬜ |
