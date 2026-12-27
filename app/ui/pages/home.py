@@ -73,11 +73,20 @@ def render() -> None:
     with a:
         with st.form("home_create_project"):
             new_name = st.text_input("Nom du nouveau projet", placeholder="Mon étude")
+            type_options = projects_service.get_project_type_options()
+            type_labels = {t["document_type"]: f"{t['label_fr']} — {t['description_fr']}" for t in type_options}
+            document_type = st.selectbox(
+                "Type de projet",
+                options=list(type_labels.keys()),
+                format_func=lambda k: type_labels.get(k, k),
+                key="home_project_type",
+            )
+            st.caption("Le type « Analyse » n'impose aucun champ académique obligatoire.")
             submitted = st.form_submit_button("➕ Créer un projet")
         if submitted:
             name = new_name.strip() or "Nouveau projet"
             try:
-                project_id = projects_service.create_project(ctx, name)
+                project_id = projects_service.create_project(ctx, name, document_type=document_type)
                 state.update(
                     current_project_id=project_id,
                     current_dataset_id=None,

@@ -11,6 +11,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from app.academic.models import AcademicProject
+from app.academic.templates import get_project_type_template, list_project_types
 from app.core.context import RuntimeContext
 from app.core.io import read_versioned_json
 from app.core.storage import SafeDir, StoragePaths
@@ -40,6 +42,18 @@ def _validate_project_name(name: str) -> str:
             "Le nom du projet contient des caractères de contrôle interdits."
         )
     return cleaned
+
+
+def get_project_type_options() -> list[dict[str, str]]:
+    """Expose les types de projet pour l'UI."""
+    return [
+        {
+            "document_type": t.document_type,
+            "label_fr": t.label_fr,
+            "description_fr": t.description_fr,
+        }
+        for t in list_project_types()
+    ]
 
 
 def _validate_description(description: str) -> str:
@@ -93,10 +107,29 @@ def _write_project(project_dir: SafeDir, metadata: dict[str, Any]) -> None:
     project_dir.write_atomic(PROJECT_FILE, payload)
 
 
+def _write_initial_academic(
+    project_dir: SafeDir,
+    project_id: str,
+    title: str,
+    document_type: str,
+) -> None:
+    try:
+        get_project_type_template(document_type)
+    except KeyError as exc:
+        raise InvalidMethodInputError(str(exc)) from exc
+    project = AcademicProject(
+        project_id=project_id,
+        title=title,
+        document_type=document_type,  # type: ignore[arg-type]
+    )
+    project_dir.write_atomic("academic.json", project.to_json().encode("utf-8"))
+
+
 def create_project(
     ctx: RuntimeContext,
     name: str,
     description: str = "",
+    document_type: str = "analysis",
 ) -> str:
     """Crée un projet vide et retourne son identifiant (32 caractères hex)."""
     cleaned_name = _validate_project_name(name)
@@ -135,6 +168,7 @@ def create_project(
             }
             try:
                 _write_project(project_dir, metadata)
+                _write_initial_academic(project_dir, project_id, cleaned_name, document_type)
             except BaseException:
                 projects_dir.remove_tree(project_id)
                 raise

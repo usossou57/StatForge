@@ -920,7 +920,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | T33.7 | Test d’utilisabilité (humain) | docs/ux-tests.md | ✅ |
 | **34** | **Academic Workspace** | | |
 | T34.1 | Modèles et persistance | app/academic/ | ✅ |
-| T34.2 | Types de projets et assistant de création | app/academic/templates.py | ⬜ |
+| T34.2 | Types de projets et assistant de création | app/academic/templates.py | ✅ |
 | T34.3 | Rattachement des analyses, obsolescence | app/services/projects.py | ⬜ |
 | T34.4 | Objectifs, hypothèses, interprétations (UI) | app/ui/pages/project.py | ⬜ |
 | T34.5 | Export, import, restauration de projet | app/services/projects.py | ⬜ |

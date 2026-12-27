@@ -86,7 +86,17 @@ def test_academic_store_roundtrip(tmp_path) -> None:
 def test_project_without_academic_json_opens_normally(tmp_path) -> None:
     ctx = _ctx(tmp_path)
     project_id = create_project(ctx, "V1")
-    # No academic.json saved
+    # Simule un projet legacy V1/V2 sans academic.json.
+    from app.core.storage import StoragePaths
+
+    paths = StoragePaths(ctx)
+    with paths.open_project(project_id) as project_dir:
+        # remove academic.json if created by create_project
+        import os
+        try:
+            os.unlink("academic.json", dir_fd=project_dir._ensure_open())
+        except FileNotFoundError:
+            pass
     meta = open_project(ctx, project_id)
     assert meta["project_id"] == project_id
     assert load_academic_project(ctx, project_id) is None
