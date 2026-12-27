@@ -409,3 +409,235 @@ def list_project_analysis_links(
             }
         )
     return items
+
+
+# --- T34.4: CRUD académique ---
+
+
+def get_academic_project(ctx: RuntimeContext, project_id: str) -> dict[str, Any]:
+    """Retourne le projet académique (créé par défaut si absent)."""
+    return _get_academic_or_default(ctx, project_id).to_dict()
+
+
+def save_academic_project_dict(ctx: RuntimeContext, project_dict: dict[str, Any]) -> dict[str, Any]:
+    """Valide et sauvegarde un projet académique complet."""
+    project = AcademicProject.from_dict(project_dict)
+    # S'assure que le projet V1 existe
+    open_project(ctx, project.project_id)
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def add_objective(
+    ctx: RuntimeContext,
+    project_id: str,
+    *,
+    objective_id: str,
+    text: str,
+    kind: str,
+    parent_id: str | None = None,
+) -> dict[str, Any]:
+    from app.academic.models import ResearchObjective
+
+    project = _get_academic_or_default(ctx, project_id)
+    if any(o.objective_id == objective_id for o in project.objectives):
+        raise InvalidMethodInputError("Identifiant d'objectif déjà utilisé.")
+    project.objectives.append(
+        ResearchObjective(objective_id=objective_id, text=text, kind=kind, parent_id=parent_id)  # type: ignore[arg-type]
+    )
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def update_objective(
+    ctx: RuntimeContext, project_id: str, objective_id: str, *, text: str | None = None, kind: str | None = None, parent_id: str | None = ...,  # type: ignore[assignment]
+) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    for obj in project.objectives:
+        if obj.objective_id == objective_id:
+            if text is not None:
+                obj.text = text
+            if kind is not None:
+                if kind not in {"general", "specific"}:
+                    raise InvalidMethodInputError("kind d'objectif invalide.")
+                obj.kind = kind  # type: ignore[assignment]
+            if parent_id is not ...:
+                obj.parent_id = parent_id  # type: ignore[assignment]
+            project.validate_links()
+            _save_academic(ctx, project)
+            return project.to_dict()
+    raise InvalidMethodInputError("Objectif introuvable.")
+
+
+def delete_objective(ctx: RuntimeContext, project_id: str, objective_id: str) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    before = len(project.objectives)
+    project.objectives = [o for o in project.objectives if o.objective_id != objective_id]
+    if len(project.objectives) == before:
+        raise InvalidMethodInputError("Objectif introuvable.")
+    # nettoyer liens
+    for h in project.hypotheses:
+        if h.objective_id == objective_id:
+            h.objective_id = None
+    for a in project.analyses:
+        a.objective_ids = [oid for oid in a.objective_ids if oid != objective_id]
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def add_hypothesis(
+    ctx: RuntimeContext,
+    project_id: str,
+    *,
+    hypothesis_id: str,
+    text: str,
+    objective_id: str | None = None,
+    user_assessment: str = "not_assessed",
+) -> dict[str, Any]:
+    from app.academic.models import Hypothesis
+
+    project = _get_academic_or_default(ctx, project_id)
+    if any(h.hypothesis_id == hypothesis_id for h in project.hypotheses):
+        raise InvalidMethodInputError("Identifiant d'hypothèse déjà utilisé.")
+    project.hypotheses.append(
+        Hypothesis(
+            hypothesis_id=hypothesis_id,
+            text=text,
+            objective_id=objective_id,
+            user_assessment=user_assessment,  # type: ignore[arg-type]
+        )
+    )
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def update_hypothesis(
+    ctx: RuntimeContext,
+    project_id: str,
+    hypothesis_id: str,
+    *,
+    text: str | None = None,
+    objective_id: str | None = ...,  # type: ignore[assignment]
+    user_assessment: str | None = None,
+) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    for h in project.hypotheses:
+        if h.hypothesis_id == hypothesis_id:
+            if text is not None:
+                h.text = text
+            if objective_id is not ...:
+                h.objective_id = objective_id  # type: ignore[assignment]
+            if user_assessment is not None:
+                allowed = {"not_assessed", "supported", "not_supported", "inconclusive"}
+                if user_assessment not in allowed:
+                    raise InvalidMethodInputError("user_assessment invalide.")
+                h.user_assessment = user_assessment  # type: ignore[assignment]
+            project.validate_links()
+            _save_academic(ctx, project)
+            return project.to_dict()
+    raise InvalidMethodInputError("Hypothèse introuvable.")
+
+
+def delete_hypothesis(ctx: RuntimeContext, project_id: str, hypothesis_id: str) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    before = len(project.hypotheses)
+    project.hypotheses = [h for h in project.hypotheses if h.hypothesis_id != hypothesis_id]
+    if len(project.hypotheses) == before:
+        raise InvalidMethodInputError("Hypothèse introuvable.")
+    for a in project.analyses:
+        a.hypothesis_ids = [hid for hid in a.hypothesis_ids if hid != hypothesis_id]
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def add_interpretation(
+    ctx: RuntimeContext,
+    project_id: str,
+    *,
+    interpretation_id: str,
+    analysis_id: str,
+    kind: str,
+    text: str,
+    origin: str = "user",
+    validated_by_user: bool = False,
+) -> dict[str, Any]:
+    from app.academic.models import Interpretation
+
+    project = _get_academic_or_default(ctx, project_id)
+    if any(i.interpretation_id == interpretation_id for i in project.interpretations):
+        raise InvalidMethodInputError("Identifiant d'interprétation déjà utilisé.")
+    project.interpretations.append(
+        Interpretation(
+            interpretation_id=interpretation_id,
+            analysis_id=analysis_id,
+            kind=kind,  # type: ignore[arg-type]
+            text=text,
+            origin=origin,  # type: ignore[arg-type]
+            validated_by_user=validated_by_user,
+        )
+    )
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def update_interpretation(
+    ctx: RuntimeContext,
+    project_id: str,
+    interpretation_id: str,
+    *,
+    text: str | None = None,
+    kind: str | None = None,
+    validated_by_user: bool | None = None,
+) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    for it in project.interpretations:
+        if it.interpretation_id == interpretation_id:
+            if text is not None:
+                it.text = text
+            if kind is not None:
+                allowed = {"observed", "statistical", "scientific", "limitation"}
+                if kind not in allowed:
+                    raise InvalidMethodInputError("kind d'interprétation invalide.")
+                it.kind = kind  # type: ignore[assignment]
+            if validated_by_user is not None:
+                it.validated_by_user = bool(validated_by_user)
+            project.validate_links()
+            _save_academic(ctx, project)
+            return project.to_dict()
+    raise InvalidMethodInputError("Interprétation introuvable.")
+
+
+def delete_interpretation(ctx: RuntimeContext, project_id: str, interpretation_id: str) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    before = len(project.interpretations)
+    project.interpretations = [i for i in project.interpretations if i.interpretation_id != interpretation_id]
+    if len(project.interpretations) == before:
+        raise InvalidMethodInputError("Interprétation introuvable.")
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def link_analysis_to_objectives_hypotheses(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+    *,
+    objective_ids: list[str] | None = None,
+    hypothesis_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    project = _get_academic_or_default(ctx, project_id)
+    for link in project.analyses:
+        if link.analysis_id == analysis_id:
+            if objective_ids is not None:
+                link.objective_ids = list(objective_ids)
+            if hypothesis_ids is not None:
+                link.hypothesis_ids = list(hypothesis_ids)
+            project.validate_links()
+            _save_academic(ctx, project)
+            return project.to_dict()
+    raise InvalidMethodInputError("Analyse non rattachée à ce projet.")
