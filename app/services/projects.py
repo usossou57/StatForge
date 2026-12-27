@@ -219,3 +219,193 @@ def delete_project(
     paths = _paths(ctx)
     with paths.open_user() as user, user.open_dir("projects") as projects_dir:
         projects_dir.remove_tree(project_id)
+
+
+# --- T34.3: analyses du projet (liens, statut d'obsolescence) ---
+
+def _get_academic_or_default(ctx: RuntimeContext, project_id: str) -> AcademicProject:
+    from app.academic.store import load_academic_project
+
+    existing = load_academic_project(ctx, project_id)
+    if existing is not None:
+        if existing.project_id != project_id:
+            raise StorageError("Métadonnées académiques incohérentes.")
+        return existing
+    meta = open_project(ctx, project_id)
+    return AcademicProject(
+        project_id=project_id,
+        title=str(meta.get("name", "")),
+        document_type="analysis",
+    )
+
+
+def _save_academic(ctx: RuntimeContext, project: AcademicProject) -> None:
+    from app.academic.store import save_academic_project
+
+    save_academic_project(ctx, project)
+
+
+def attach_analysis(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+    *,
+    title: str | None = None,
+) -> dict[str, Any]:
+    """Rattache une analyse archivée au projet académique."""
+    from app.academic.models import AnalysisLink
+
+    project = _get_academic_or_default(ctx, project_id)
+    if any(link.analysis_id == analysis_id for link in project.analyses):
+        raise InvalidMethodInputError("Cette analyse est déjà rattachée au projet.")
+
+    paths = _paths(ctx)
+    try:
+        with paths.open_project(project_id) as project_dir, project_dir.open_dir("analyses") as analyses_dir:
+            with analyses_dir.open_read(f"{analysis_id}.json") as handle:
+                handle.read(1)
+    except StorageError as exc:
+        raise InvalidMethodInputError("Analyse introuvable dans ce projet.") from exc
+
+    order = max((link.order for link in project.analyses), default=-1) + 1
+    project.analyses.append(
+        AnalysisLink(analysis_id=analysis_id, title=title, order=order)
+    )
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def update_analysis_link(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+    *,
+    title: str | None = None,
+    included_in_report: bool | None = None,
+    order: int | None = None,
+) -> dict[str, Any]:
+    """Met à jour le titre/ordre/inclusion d'une analyse rattachée."""
+    project = _get_academic_or_default(ctx, project_id)
+    for link in project.analyses:
+        if link.analysis_id == analysis_id:
+            if title is not None:
+                link.title = title
+            if included_in_report is not None:
+                link.included_in_report = bool(included_in_report)
+            if order is not None:
+                if isinstance(order, bool) or not isinstance(order, int):
+                    raise InvalidMethodInputError("order doit être un entier.")
+                link.order = order
+            project.validate_links()
+            _save_academic(ctx, project)
+            return project.to_dict()
+    raise InvalidMethodInputError("Analyse non rattachée à ce projet.")
+
+
+def detach_analysis(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+) -> dict[str, Any]:
+    """Exclut une analyse du projet académique (sans supprimer l'archive)."""
+    project = _get_academic_or_default(ctx, project_id)
+    before = len(project.analyses)
+    project.analyses = [a for a in project.analyses if a.analysis_id != analysis_id]
+    # Retire aussi les références d'interprétation orphelines ? non: validate will catch.
+    # On supprime les interprétations liées à cette analyse pour garder cohérence.
+    project.interpretations = [
+        i for i in project.interpretations if i.analysis_id != analysis_id
+    ]
+    if len(project.analyses) == before:
+        raise InvalidMethodInputError("Analyse non rattachée à ce projet.")
+    project.validate_links()
+    _save_academic(ctx, project)
+    return project.to_dict()
+
+
+def _read_runspec(ctx: RuntimeContext, project_id: str, analysis_id: str) -> dict[str, Any] | None:
+    paths = _paths(ctx)
+    try:
+        with paths.open_project(project_id) as project_dir, project_dir.open_dir("analyses") as analyses_dir:
+            with analyses_dir.open_read(f"{analysis_id}.run.json") as handle:
+                raw = handle.read()
+    except StorageError as exc:
+        if isinstance(exc.__cause__, FileNotFoundError):
+            return None
+        # missing analyses dir or file
+        msg = str(exc)
+        if "analyses" in msg.lower() or isinstance(exc.__cause__, FileNotFoundError):
+            return None
+        raise
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        raise StorageError("RunSpec illisible ou corrompu.") from exc
+    if not isinstance(data, dict):
+        raise StorageError("RunSpec invalide.")
+    return data
+
+
+def get_analysis_obsolescence_status(
+    ctx: RuntimeContext,
+    project_id: str,
+    analysis_id: str,
+    *,
+    current_dataset_hash: str | None = None,
+    current_transform_log_json: str | None = None,
+) -> dict[str, Any]:
+    """Retourne le statut d'obsolescence d'une analyse.
+
+    - unknown: pas de RunSpec
+    - stale: empreinte données ou transform_log différent du RunSpec
+    - current: correspond
+    """
+    runspec = _read_runspec(ctx, project_id, analysis_id)
+    if runspec is None:
+        return {"analysis_id": analysis_id, "status": "unknown", "reason": "runspec_missing"}
+
+    reasons: list[str] = []
+    rs_hash = runspec.get("dataset_hash")
+    if current_dataset_hash is not None and rs_hash != current_dataset_hash:
+        reasons.append("dataset_hash_mismatch")
+    rs_log = runspec.get("transform_log_json")
+    if current_transform_log_json is not None and rs_log != current_transform_log_json:
+        reasons.append("transform_log_mismatch")
+
+    if reasons:
+        return {"analysis_id": analysis_id, "status": "stale", "reason": ",".join(reasons)}
+    return {"analysis_id": analysis_id, "status": "current", "reason": None}
+
+
+def list_project_analysis_links(
+    ctx: RuntimeContext,
+    project_id: str,
+    *,
+    current_dataset_hash: str | None = None,
+    current_transform_log_json: str | None = None,
+) -> list[dict[str, Any]]:
+    """Liste les analyses rattachées avec statut d'obsolescence."""
+    project = _get_academic_or_default(ctx, project_id)
+    items: list[dict[str, Any]] = []
+    for link in sorted(project.analyses, key=lambda a: (a.order, a.analysis_id)):
+        status = get_analysis_obsolescence_status(
+            ctx,
+            project_id,
+            link.analysis_id,
+            current_dataset_hash=current_dataset_hash,
+            current_transform_log_json=current_transform_log_json,
+        )
+        items.append(
+            {
+                "analysis_id": link.analysis_id,
+                "title": link.title,
+                "included_in_report": link.included_in_report,
+                "order": link.order,
+                "objective_ids": list(link.objective_ids),
+                "hypothesis_ids": list(link.hypothesis_ids),
+                "status": status["status"],
+                "status_reason": status["reason"],
+            }
+        )
+    return items
