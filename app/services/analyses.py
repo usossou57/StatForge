@@ -1040,6 +1040,12 @@ def replay_analysis(
     """
     if not isinstance(df, pd.DataFrame):
         raise InvalidMethodInputError("'df' doit être un DataFrame pandas.")
+    from app.services.projects import is_project_imported
+
+    if is_project_imported(ctx, project_id):
+        raise InvalidMethodInputError(
+            "Le rejeu est refusé pour un projet importé (provenance non garantie)."
+        )
     previous_state = get_analysis_replay_state(ctx, project_id, analysis_id)
     runspec = load_run_spec(ctx, project_id, analysis_id)
     if runspec is not None:

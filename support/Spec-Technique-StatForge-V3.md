@@ -923,7 +923,7 @@ Exécute uniquement la tâche <ID> de docs/specs/Spec-Technique-StatForge-V3.md.
 | T34.2 | Types de projets et assistant de création | app/academic/templates.py | ✅ |
 | T34.3 | Rattachement des analyses, obsolescence | app/services/projects.py | ✅ |
 | T34.4 | Objectifs, hypothèses, interprétations (UI) | app/ui/pages/project.py | ✅ |
-| T34.5 | Export, import, restauration de projet | app/services/projects.py | ⬜ |
+| T34.5 | Export, import, restauration de projet | app/services/projects.py | ✅ |
 | **35** | **Références** | | |
 | T35.1 | Modèle et persistance | app/references/models.py | ⬜ |
 | T35.2 | Import/export BibTeX, RIS, CSL-JSON | app/references/importers.py | ⬜ |
